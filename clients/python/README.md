@@ -118,8 +118,8 @@ def send_code(phone, client_ip, envelope, envelope_done):
 ## The event
 
 The rules every client shares are in the integration guide's
-[The event](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#the-event) and, for the envelope's size,
-[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#passing-the-envelope-through).
+[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#the-event) and, for the envelope's size,
+[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#passing-the-envelope-through).
 
 `Event(user_id, ip, method, *, timestamp=None, envelope=None, custom=None)`:
 
@@ -140,7 +140,7 @@ value that is not JSON: a set, bytes, `NaN`, a non-string key, a cycle) makes
 ## The verdict
 
 The rules every client shares are in the integration guide's
-[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#verdicts).
+[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#verdicts).
 
 ```python
 @dataclass(frozen=True)
@@ -166,8 +166,8 @@ Only `block` blocks: use `verdict.is_block()`. The constants are
 ## Fail-open and errors
 
 The rules every client shares are in the integration guide's
-[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour).
+[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour).
 
 `check()` makes one attempt, never retried, within 3000 ms: one deadline that
 covers resolving the host name, connecting (a TLS handshake and a proxy tunnel
@@ -237,7 +237,7 @@ subclasses of `signalgate_oss.SignalGateError`.
 ## The log queue
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under `log` and `close`.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under `log` and `close`.
 
 `log()` never blocks and never raises. One daemon thread, started by the first
 `log()`, delivers the queue.
@@ -320,7 +320,7 @@ reads (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`), never reads `~/.netrc`
 ## Logging
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Logging.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Logging.
 
 The client writes to the standard library's `logging`: the logger given as
 `logger=`, else `logging.getLogger("signalgate_oss")`. Each line's attributes
@@ -331,7 +331,7 @@ silence the client, raise the level of its logger:
 ## Metrics
 
 The counters, with their labels and when each is counted, are in the
-integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Counters.
+integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Counters.
 
 ```python
 m = client.metrics()
@@ -343,12 +343,12 @@ m.snapshot_flat()  # every counter, e.g. 'log_dropped_total{reason="closed"}'
 ## User-Agent
 
 The headers every client sends are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Headers.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Headers.
 Every request carries `User-Agent: signalgate-oss-python/<version> (python/<python_version>; <os>)`.
 
 ## Tests
 
-The Python client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.0.0/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
+The Python client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
 
 ## License
 

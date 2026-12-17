@@ -5,7 +5,7 @@
     <AssemblyName>SignalGate.Oss</AssemblyName>
     <RootNamespace>SignalGate.Oss</RootNamespace>
     <PackageId>SignalGate.Oss</PackageId>
-    <Version>0.0.0</Version> <!-- set by make set-version -->
+    <Version>0.1.0-rc.1</Version> <!-- set by make set-version -->
     <Description>Thin HTTP client for a SignalGate Open Source server: POST /v1/check and POST /v1/log.</Description>
     <Authors>SignalGate</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
@@ -13,11 +13,6 @@
     <PackageProjectUrl>https://github.com/SignalGate/signalgate</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SignalGate/signalgate</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <!-- The publish guard: a plain dotnet pack makes no package while it
-         stands (the release's binaries job packs with IsPackable=true), and
-         the release's publish jobs refuse to run. The first public release's
-         commit removes it with the other five guards. -->
-    <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 

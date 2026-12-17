@@ -53,7 +53,7 @@ import (
 // release; the User-Agent embeds it.
 const (
 	SDKName    = "signalgate-oss-go"
-	Version    = "0.0.0" // set by make set-version
+	Version    = "0.1.0-rc.1" // set by make set-version
 	APIVersion = "v1"
 )
 

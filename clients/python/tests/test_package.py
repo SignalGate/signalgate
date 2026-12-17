@@ -45,7 +45,7 @@ def test_pyproject_names_the_package():
         project,
         re.MULTILINE,
     )
-    assert '"Private :: Do Not Upload"' in project
+    assert "Private ::" not in project
     assert re.search(r'^dependencies = \[\s*"requests>=2.28",\s*\]', project, re.MULTILINE)
     assert re.search(
         r'^packages = \["signalgate_oss"\]$',

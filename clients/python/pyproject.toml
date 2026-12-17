@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "signalgate-oss"
-version = "0.0.0"  # set by make set-version
+version = "0.1.0-rc.1"  # set by make set-version
 description = "Python client for a SignalGate Open Source server: a thin HTTP client for POST /v1/check and POST /v1/log"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,9 +13,6 @@ license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "SignalGate" }]
 keywords = ["signalgate", "signalgate-oss", "fraud-detection", "bot-detection", "client"]
 classifiers = [
-    # Publish guard: nothing is uploaded before the first release, so package
-    # indexes must refuse an upload (PyPI rejects every "Private ::" classifier).
-    "Private :: Do Not Upload",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",

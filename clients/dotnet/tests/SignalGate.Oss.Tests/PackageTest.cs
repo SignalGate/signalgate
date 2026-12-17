@@ -31,12 +31,12 @@ public sealed class PackageTest
         Assert.Single(Regex.Matches(constants, @"\bSdkVersion\s*="));
     }
 
-    /// <summary>The project is not packable until the first public release, and the library has no package dependency.</summary>
+    /// <summary>The project is packable since the first public release (no publish guard), and the library has no package dependency.</summary>
     [Fact]
-    public void ThePublishGuardAndNoRuntimeDependency()
+    public void NoPublishGuardAndNoRuntimeDependency()
     {
         XElement p = Project();
-        Assert.Equal("false", p.Elements("PropertyGroup").Elements("IsPackable").Single().Value);
+        Assert.Empty(p.Elements("PropertyGroup").Elements("IsPackable"));
         Assert.Empty(p.Descendants("PackageReference"));
         Assert.Empty(p.Descendants("FrameworkReference"));
         Assert.Equal("SignalGate.Oss", p.Elements("PropertyGroup").Elements("PackageId").Single().Value);

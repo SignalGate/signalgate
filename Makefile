@@ -279,7 +279,8 @@ release-packages-java:
 		cp clients/java/pom.xml "$(PACKAGES_DIR)/maven/signalgate-oss-$$v.pom"
 
 # The .NET client's package, SignalGate.Oss.X.Y.Z.nupkg, in PACKAGES_DIR/nuget.
-# IsPackable=true lifts the project's publish guard for this pack alone.
+# IsPackable=true packs even if a publish guard came back; make publish-guard
+# would still stop the publish.
 release-packages-dotnet:
 	rm -rf $(PACKAGES_DIR)/nuget
 	mkdir -p $(PACKAGES_DIR)/nuget

@@ -20,7 +20,7 @@ public final class Constants {
      * SignalGate Open Source release; the User-Agent embeds it, and pom.xml
      * carries the same value.
      */
-    public static final String SDK_VERSION = "0.0.0"; // set by make set-version
+    public static final String SDK_VERSION = "0.1.0-rc.1"; // set by make set-version
 
     /** The data-plane version this client speaks: it calls {@code /v1/check} and {@code /v1/log} only. */
     public static final String API_VERSION = "v1";

@@ -315,11 +315,23 @@ func TestCollectorAsset(t *testing.T) {
 	}
 }
 
-// TestPublishGuards: the repository carries a publish guard on each of the
-// six packages until the first public release; without them the list is
-// empty, and a malformed private member is refused.
+// TestPublishGuards: the first public release removed the six packages'
+// publish guards, so the repository carries none; each mark is still found
+// where it would stand, without them the list is empty, and a malformed
+// private member is refused.
 func TestPublishGuards(t *testing.T) {
-	gs, err := PublishGuards(os.DirFS(repoRoot(t)))
+	if gs, err := PublishGuards(os.DirFS(repoRoot(t))); err != nil || len(gs) != 0 {
+		t.Errorf("PublishGuards(repository) = %v, %v, want none", gs, err)
+	}
+	guarded := fstest.MapFS{
+		"collector/browser/package.json": {Data: []byte(`{"name":"a","private":true}`)},
+		"clients/node/package.json":      {Data: []byte(`{"name":"b","private":true}`)},
+		"clients/python/pyproject.toml":  {Data: []byte("[project]\nclassifiers = [\n    \"Private :: Do Not Upload\",\n]\n")},
+		"clients/java/pom.xml":           {Data: []byte("<project><properties><maven.deploy.skip>true</maven.deploy.skip></properties></project>")},
+		"clients/php/composer.json":      {Data: []byte(`{"name":"signalgate/signalgate-oss","extra":{"signalgate-publish":false}}`)},
+		DotnetProjectFile:                {Data: []byte("<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>")},
+	}
+	gs, err := PublishGuards(guarded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,9 +473,10 @@ var synthGuards = []guardSource{
 }
 
 // TestPublishGuards_JavaPHPDotnetMarks: the Maven, Composer and MSBuild
-// marks are reported beside the npm and PyPI ones; without them the list
-// is empty; a value that is not a boolean, and a conditional mark, are
-// refused naming the file.
+// marks are reported beside the repository's manifests, which carry none
+// since the first public release; without them the list is empty; a value
+// that is not a boolean, and a conditional mark, are refused naming the
+// file.
 func TestPublishGuards_JavaPHPDotnetMarks(t *testing.T) {
 	srcs := append(slices.Clone(guardSources), synthGuards...)
 	fsys := fstest.MapFS{}
@@ -486,12 +499,6 @@ func TestPublishGuards_JavaPHPDotnetMarks(t *testing.T) {
 		got = append(got, g.String())
 	}
 	want := []string{
-		`collector/browser/package.json: "private": true`,
-		`clients/node/package.json: "private": true`,
-		"clients/python/pyproject.toml: classifier Private :: Do Not Upload",
-		"clients/java/pom.xml: <maven.deploy.skip>true</maven.deploy.skip>",
-		`clients/php/composer.json: "extra": {"signalgate-publish": false}`,
-		DotnetProjectFile + ": <IsPackable>false</IsPackable>",
 		"synthetic/java/pom.xml: <maven.deploy.skip>true</maven.deploy.skip>",
 		`synthetic/php/composer.json: "extra": {"signalgate-publish": false}`,
 		"synthetic/dotnet/Client.csproj: <IsPackable>false</IsPackable>",

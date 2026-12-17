@@ -18,7 +18,7 @@
 name: signalgate
 
 # The one image of every SignalGate service.
-x-signalgate-image: &signalgate-image ${SG_IMAGE:-ghcr.io/signalgate/signalgate:0.1.0}
+x-signalgate-image: &signalgate-image ${SG_IMAGE:-ghcr.io/signalgate/signalgate:0.1.0-rc.1}
 
 # The data URL browsers and backends use: the base_url init writes to
 # credentials.json, and the base of the collector's script tag.

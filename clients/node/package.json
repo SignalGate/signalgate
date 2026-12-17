@@ -1,7 +1,6 @@
 {
   "name": "@signalgate/oss-node",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0-rc.1",
   "description": "Node.js client for a SignalGate Open Source server: a thin HTTP client for /v1/check and /v1/log",
   "license": "Apache-2.0",
   "author": "SignalGate",

@@ -5,7 +5,7 @@
 
   <groupId>ai.signalgate</groupId>
   <artifactId>signalgate-oss</artifactId>
-  <version>0.0.0</version> <!-- set by make set-version -->
+  <version>0.1.0-rc.1</version> <!-- set by make set-version -->
   <packaging>jar</packaging>
 
   <name>SignalGate Open Source Java client</name>
@@ -38,10 +38,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <maven.compiler.release>17</maven.compiler.release>
-    <!-- The publish guard: nothing is deployed while it stands, and the
-         release's publish jobs refuse to run. The first public release's
-         commit removes it with the other five guards. -->
-    <maven.deploy.skip>true</maven.deploy.skip>
     <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
     <!-- The T1 runner (T1ScenariosTest, tag t1) runs only in the profile t1,
          which the repository's T1 harness uses. -->

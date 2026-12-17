@@ -74,29 +74,28 @@ func TestFillPreviousAndAsset(t *testing.T) {
 	}
 }
 
-// TestPublishGuard: the repository still carries the guards, so the
-// command fails naming each; a tree without them passes.
+// TestPublishGuard: the first public release removed the guards, so the
+// repository passes; a tree that carries them fails naming each.
 func TestPublishGuard(t *testing.T) {
-	code, out, _ := sgci(t, "publish-guard", "--dir", repoDir)
-	if code != 1 || strings.Count(out, "guard ") != 6 || !strings.Contains(out, "6 publish guards remain") {
+	if code, out, _ := sgci(t, "publish-guard", "--dir", repoDir); code != 0 || !strings.Contains(out, "no package carries a publish guard") {
 		t.Errorf("publish-guard on the repository: exit %d\n%s", code, out)
 	}
 	dir := t.TempDir()
 	for p, content := range map[string]string{
-		"collector/browser/package.json":                          `{"name":"a"}`,
-		"clients/node/package.json":                               `{"name":"b","private":false}`,
-		"clients/python/pyproject.toml":                           "[project]\nname = \"c\"\n",
-		"clients/java/pom.xml":                                    "<project><version>0.0.0</version></project>",
-		"clients/php/composer.json":                               `{"name":"signalgate/signalgate-oss"}`,
-		"clients/dotnet/src/SignalGate.Oss/SignalGate.Oss.csproj": "<Project><PropertyGroup></PropertyGroup></Project>",
+		"collector/browser/package.json":                          `{"name":"a","private":true}`,
+		"clients/node/package.json":                               `{"name":"b","private":true}`,
+		"clients/python/pyproject.toml":                           "[project]\nclassifiers = [\"Private :: Do Not Upload\"]\n",
+		"clients/java/pom.xml":                                    "<project><properties><maven.deploy.skip>true</maven.deploy.skip></properties></project>",
+		"clients/php/composer.json":                               `{"name":"signalgate/signalgate-oss","extra":{"signalgate-publish":false}}`,
+		"clients/dotnet/src/SignalGate.Oss/SignalGate.Oss.csproj": "<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>",
 	} {
 		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, dir, p, content)
 	}
-	if code, out, _ := sgci(t, "publish-guard", "--dir", dir); code != 0 || !strings.Contains(out, "no package carries a publish guard") {
-		t.Errorf("publish-guard without guards: exit %d\n%s", code, out)
+	if code, out, _ := sgci(t, "publish-guard", "--dir", dir); code != 1 || strings.Count(out, "guard ") != 6 || !strings.Contains(out, "6 publish guards remain") {
+		t.Errorf("publish-guard with the six guards: exit %d\n%s", code, out)
 	}
 }
 

@@ -29,11 +29,11 @@ describe("version parity", () => {
     expect(SDK_VERSION).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
   });
 
-  it("the package is @signalgate/oss-node, private until the release, for Node 20 and later", () => {
+  it("the package is @signalgate/oss-node, publishable, for Node 20 and later", () => {
     expect(pkg.name).toBe("@signalgate/oss-node");
     expect(lock.name).toBe(pkg.name);
     expect((lock.packages as Record<string, { name?: string }>)[""].name).toBe(pkg.name);
-    expect(pkg.private).toBe(true);
+    expect(pkg.private).toBeUndefined();
     expect(pkg.engines).toEqual({ node: ">=20" });
     expect(pkg.dependencies).toBeUndefined();
   });

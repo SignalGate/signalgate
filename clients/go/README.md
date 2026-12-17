@@ -135,8 +135,8 @@ for actions you are not gating.
 ## The event
 
 The rules every client shares are in the integration guide's
-[The event](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#the-event) and, for the envelope's size,
-[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#passing-the-envelope-through).
+[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#the-event) and, for the envelope's size,
+[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#passing-the-envelope-through).
 
 | Field | Type | Rule |
 |---|---|---|
@@ -159,7 +159,7 @@ and so is U+2028).
 ## The verdict
 
 The rules every client shares are in the integration guide's
-[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#verdicts).
+[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#verdicts).
 
 ```go
 type CheckResult struct {
@@ -178,8 +178,8 @@ Only `block` blocks: use `verdict.IsBlock()`. The constants are
 ## Fail-open and errors
 
 The rules every client shares are in the integration guide's
-[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour).
+[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour).
 
 `Check` makes one attempt within 3000 ms (or the context's deadline, if
 earlier). With fail-open on (the default), an outage returns
@@ -212,7 +212,7 @@ server failing. `Check(ev)` is `CheckContext(context.Background(), ev)`.
 ## The log queue
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under `log` and `close`.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under `log` and `close`.
 
 `Log` never blocks, never panics and never returns an error. One goroutine
 delivers the queue.
@@ -268,7 +268,7 @@ with an empty code. A 3xx of any length is a `*ServerError` with the code
 ## Logging
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Logging.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Logging.
 
 The client writes to `log/slog`: the logger given to `WithLogger`, else
 `slog.Default()` at the time of each line. To silence the client, pass
@@ -277,7 +277,7 @@ The client writes to `log/slog`: the logger given to `WithLogger`, else
 ## Metrics
 
 The counters, with their labels and when each is counted, are in the
-integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Counters.
+integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Counters.
 
 ```go
 m := client.Metrics()
@@ -289,12 +289,12 @@ snapshot := m.Snapshot() // every counter, e.g. `log_dropped_total{reason="close
 ## User-Agent
 
 The headers every client sends are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.0.0/docs/integration.md#shared-behaviour), under Headers.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Headers.
 Every request carries `User-Agent: signalgate-oss-go/<version> (go/<go_version>; <os>)`.
 
 ## Tests
 
-The Go client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.0.0/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
+The Go client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
 
 ## License
 

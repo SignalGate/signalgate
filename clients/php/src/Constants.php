@@ -21,7 +21,7 @@ final class Constants
      * SignalGate Open Source release; the User-Agent embeds it (composer.json
      * carries no version: a Composer package takes its version from its tag).
      */
-    public const SDK_VERSION = '0.0.0'; // set by make set-version
+    public const SDK_VERSION = '0.1.0-rc.1'; // set by make set-version
 
     /** The data-plane version this client speaks: it calls /v1/check and /v1/log only. */
     public const API_VERSION = 'v1';

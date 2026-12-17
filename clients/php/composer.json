@@ -31,8 +31,5 @@
         "allow-plugins": {},
         "platform-check": true,
         "notify-on-install": false
-    },
-    "extra": {
-        "signalgate-publish": false
     }
 }

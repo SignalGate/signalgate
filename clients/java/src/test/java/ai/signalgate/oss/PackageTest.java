@@ -52,13 +52,13 @@ class PackageTest {
     }
 
     /**
-     * Nothing is published while the guard stays, and the build signs and uploads nothing (the release
+     * No publish guard since the first public release, and the build signs and uploads nothing (the release
      * workflow's maven job does) and has no runtime dependency.
      */
     @Test
-    void thePublishGuardAndNoRuntimeDependency() throws IOException {
+    void noPublishGuardAndNoRuntimeDependency() throws IOException {
         String pom = read(dir().resolve("pom.xml"));
-        assertTrue(pom.contains("<maven.deploy.skip>true</maven.deploy.skip>"));
+        assertFalse(pom.contains("maven.deploy.skip"), "the publish guard came back");
         for (String banned : new String[] {"<distributionManagement>", "gpg", "central-publishing", "<repositories>",
                 "<pluginRepositories>", "<mirrors>", "SNAPSHOT"}) {
             assertFalse(pom.contains(banned), banned);

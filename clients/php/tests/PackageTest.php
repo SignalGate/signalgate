@@ -32,8 +32,8 @@ final class PackageTest extends TestCase
         self::assertSame(1, substr_count($src, 'SDK_VERSION ='));
     }
 
-    /** The manifest: the name, the licence, the publish guard and PHP with curl and json as the only requirements. */
-    public function testThePublishGuardAndNoRuntimeDependency(): void
+    /** The manifest: the name, the licence, no publish guard and PHP with curl and json as the only requirements. */
+    public function testNoPublishGuardAndNoRuntimeDependency(): void
     {
         $c = self::composer();
         self::assertSame(Constants::PACKAGE_NAME, $c['name']);
@@ -42,7 +42,7 @@ final class PackageTest extends TestCase
         self::assertSame(['php' => '>=8.1', 'ext-curl' => '*', 'ext-json' => '*'], $c['require']);
         self::assertSame(['phpunit/phpunit'], array_keys($c['require-dev']));
         self::assertMatchesRegularExpression('/^[0-9]+\.[0-9]+\.[0-9]+\z/', $c['require-dev']['phpunit/phpunit'], 'an exact pin');
-        self::assertFalse($c['extra']['signalgate-publish']);
+        self::assertArrayNotHasKey('extra', $c, 'the publish guard came back');
         self::assertSame(['SignalGate\\Oss\\' => 'src/'], $c['autoload']['psr-4']);
         self::assertSame([], $c['config']['allow-plugins']);
         self::assertFalse($c['config']['notify-on-install'], 'an install of the tests\' dependencies sends Packagist no statistics');
