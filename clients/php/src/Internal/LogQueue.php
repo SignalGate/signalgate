@@ -230,10 +230,16 @@ final class LogQueue
             if ($wait === null) {
                 return true;
             }
-            if (hrtime(true) + $wait >= $deadline) {
+            $until = hrtime(true) + $wait;
+            if ($until >= $deadline) {
                 return false;
             }
-            usleep(intdiv($wait, 1000));
+            // usleep can end a little early (on Windows its timer and
+            // hrtime are different clocks): the backoff lasts until hrtime
+            // has passed it, never less than its base.
+            while (($left = $until - hrtime(true)) > 0) {
+                usleep(intdiv($left + 999, 1000));
+            }
         }
     }
 
