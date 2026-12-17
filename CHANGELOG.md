@@ -6,7 +6,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 One version covers every component of a release: the server image and
 binaries, the browser collector and the clients.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-17
 
 The first release.
 

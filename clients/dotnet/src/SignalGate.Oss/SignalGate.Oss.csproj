@@ -5,7 +5,7 @@
     <AssemblyName>SignalGate.Oss</AssemblyName>
     <RootNamespace>SignalGate.Oss</RootNamespace>
     <PackageId>SignalGate.Oss</PackageId>
-    <Version>0.1.0-rc.1</Version> <!-- set by make set-version -->
+    <Version>0.1.0</Version> <!-- set by make set-version -->
     <Description>Thin HTTP client for a SignalGate Open Source server: POST /v1/check and POST /v1/log.</Description>
     <Authors>SignalGate</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

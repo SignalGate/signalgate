@@ -93,8 +93,8 @@ own for actions you are not gating.
 ## The event
 
 The rules every client shares are in the integration guide's
-[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#the-event) and, for the envelope's size,
-[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#passing-the-envelope-through).
+[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#the-event) and, for the envelope's size,
+[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#passing-the-envelope-through).
 
 | Member | Type | Rule |
 |---|---|---|
@@ -116,7 +116,7 @@ reject with a `ConfigError` without a request, and `log()` drop the event.
 ## The verdict
 
 The rules every client shares are in the integration guide's
-[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#verdicts).
+[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#verdicts).
 
 `check()` resolves to a `CheckResult`:
 
@@ -135,8 +135,8 @@ Only `block` blocks: use `verdict.isBlock()`. The constants are
 ## Fail-open and errors
 
 The rules every client shares are in the integration guide's
-[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour).
+[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour).
 
 With `failOpen: true` (the default), an outage resolves to an allow with
 `failedOpen: true`. `failOpen: false` rejects with the error instead.
@@ -171,7 +171,7 @@ an `HttpResponse`; one that resolves anything else is a bug in it.
 ## The log queue
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under `log` and `close`.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under `log` and `close`.
 
 `log()` never blocks and never throws. One drain loop delivers the queue.
 
@@ -242,7 +242,7 @@ or give `baseUrl` an IP address, if you need it sooner.
 ## Logging
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Logging.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Logging.
 
 The default logger, `new ConsoleLogger()`, writes one line per call to the
 process's standard error, every level alike, as
@@ -260,7 +260,7 @@ the client.
 ## Metrics
 
 The counters, with their labels and when each is counted, are in the
-integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Counters.
+integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Counters.
 
 ```javascript
 const m = client.metrics();
@@ -272,12 +272,12 @@ const flat = m.snapshotFlat(); // every counter, e.g. `log_dropped_total{reason=
 ## User-Agent
 
 The headers every client sends are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Headers.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Headers.
 Every request carries `User-Agent: signalgate-oss-node/<version> (node/<node_version>; <os>)`.
 
 ## Development
 
-The Node client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
+The Node client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
 
 ## License
 

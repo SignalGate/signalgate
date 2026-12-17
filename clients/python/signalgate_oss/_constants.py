@@ -4,7 +4,7 @@ from __future__ import annotations
 # the same for every component of a SignalGate Open Source release; the
 # User-Agent embeds it, and pyproject.toml carries the same value.
 SDK_NAME = "signalgate-oss-python"
-SDK_VERSION = "0.1.0-rc.1"  # set by make set-version
+SDK_VERSION = "0.1.0"  # set by make set-version
 API_VERSION = "v1"
 
 # Default configuration values, the same in the Python, Node and Go clients.

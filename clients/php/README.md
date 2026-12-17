@@ -184,8 +184,8 @@ of work, and before work that may exhaust memory.
 ## The event
 
 The rules every client shares are in the integration guide's
-[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#the-event) and, for the envelope's size,
-[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#passing-the-envelope-through).
+[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#the-event) and, for the envelope's size,
+[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#passing-the-envelope-through).
 
 `new Event($userId, $ip, $method, timestamp: …, envelope: …, custom: …)`:
 
@@ -219,7 +219,7 @@ three).
 ## The verdict
 
 The rules every client shares are in the integration guide's
-[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#verdicts).
+[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#verdicts).
 
 `check` returns a `CheckResult` with read-only properties:
 
@@ -239,8 +239,8 @@ The constants are `Constants::ACTION_ALLOW`, `ACTION_DRY_RUN_BLOCK` and
 ## Fail-open and errors
 
 The rules every client shares are in the integration guide's
-[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour).
+[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour).
 
 `check` makes one attempt, never retried, within 3000 ms: one deadline that
 covers resolving the host name, connecting (a TLS handshake and a proxy
@@ -275,7 +275,7 @@ every client).
 ## The log queue
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under `log` and `close`.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under `log` and `close`.
 
 After `close(?float $timeoutS = null)`, `check` throws a `ConfigException`.
 
@@ -409,7 +409,7 @@ check opens a connection of its own, and a check timeout under about
 ## Logging
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Logging.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Logging.
 
 The client writes to the logger given to `logger`, else to an
 `ErrorLogLogger`, which writes `<LEVEL> <line>` through PHP's `error_log()`
@@ -436,7 +436,7 @@ records its URL, so keep that setting on (its production value).
 ## Metrics
 
 The counters, with their labels and when each is counted, are in the
-integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Counters.
+integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Counters.
 
 ```php
 $m = $client->metrics();
@@ -452,12 +452,12 @@ for the totals, or push `snapshotFlat()` to your metrics system.
 ## User-Agent
 
 The headers every client sends are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Headers.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Headers.
 Every request carries `User-Agent: signalgate-oss-php/<version> (php/<PHP_VERSION>; <os>)`.
 
 ## Tests
 
-The PHP client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
+The PHP client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
 
 ## License
 

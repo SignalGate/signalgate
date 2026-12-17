@@ -10,7 +10,7 @@ export const SDK_NAME = "signalgate-oss-node";
  * The release version of this package, the same for every component of a
  * SignalGate Open Source release (it equals `version` in package.json).
  */
-export const SDK_VERSION = "0.1.0-rc.1"; // set by make set-version
+export const SDK_VERSION = "0.1.0"; // set by make set-version
 
 /**
  * The User-Agent every request carries:

@@ -136,8 +136,8 @@ threads, and close it at shutdown: no shutdown hook does it for you.
 ## The event
 
 The rules every client shares are in the integration guide's
-[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#the-event) and, for the envelope's size,
-[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#passing-the-envelope-through).
+[The event](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#the-event) and, for the envelope's size,
+[Passing the envelope through](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#passing-the-envelope-through).
 
 `Event.builder(userId, ip, method)` with optional `timestamp(...)`,
 `envelope(...)` and `custom(...)`, then `build()`.
@@ -175,7 +175,7 @@ three).
 ## The verdict
 
 The rules every client shares are in the integration guide's
-[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#verdicts).
+[Verdicts](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#verdicts).
 
 `check` returns a `CheckResult`:
 
@@ -195,8 +195,8 @@ The constants are `Constants.ACTION_ALLOW`, `ACTION_DRY_RUN_BLOCK` and
 ## Fail-open and errors
 
 The rules every client shares are in the integration guide's
-[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour).
+[Errors and fail-open](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#errors-and-fail-open) and, for the check's one attempt,
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour).
 
 `check` makes one attempt, never retried, within 3000 ms: one deadline that
 covers asking the proxy selector, resolving the host name, connecting (a TLS
@@ -237,7 +237,7 @@ did not fail.
 ## The log queue
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under `log` and `close`.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under `log` and `close`.
 
 `log` never blocks and never throws. One daemon thread, `signalgate-oss-log`,
 started by the first event accepted, delivers the queue.
@@ -345,7 +345,7 @@ after it has retried the SYN, 2.03 s later.
 ## Logging
 
 The rules every client shares are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Logging.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Logging.
 
 The client writes to a `java.lang.System.Logger`: the one given to `logger`,
 else `System.getLogger("ai.signalgate.oss")`, which goes to
@@ -360,7 +360,7 @@ of the client, its builder or its transport shows the API key.
 ## Metrics
 
 The counters, with their labels and when each is counted, are in the
-integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Counters.
+integration guide's [Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Counters.
 
 ```java
 Metrics m = client.metrics();
@@ -372,12 +372,12 @@ Map<String, Long> snapshot = m.snapshot(); // every counter, e.g. log_dropped_to
 ## User-Agent
 
 The headers every client sends are in the integration guide's
-[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/docs/integration.md#shared-behaviour), under Headers.
+[Shared behaviour](https://github.com/SignalGate/signalgate/blob/v0.1.0/docs/integration.md#shared-behaviour), under Headers.
 Every request carries `User-Agent: signalgate-oss-java/<version> (java/<java.version>; <os>)`.
 
 ## Tests
 
-The Java client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0-rc.1/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
+The Java client's row of CONTRIBUTING's [Build and test](https://github.com/SignalGate/signalgate/blob/v0.1.0/CONTRIBUTING.md#build-and-test) says what to install and how to run its tests.
 
 ## License
 

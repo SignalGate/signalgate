@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "signalgate-oss"
-version = "0.1.0-rc.1"  # set by make set-version
+version = "0.1.0"  # set by make set-version
 description = "Python client for a SignalGate Open Source server: a thin HTTP client for POST /v1/check and POST /v1/log"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -124,7 +124,7 @@ func TestWorkflows_Mutations(t *testing.T) {
 		// building nothing, their scripts included.
 		{"the Go tag before the PHP mirror", ReleaseWorkflow, "      - parity\n      - php-mirror\n", "      - parity\n      - nuget\n", 1, "job go-tag does not need php-mirror, the job before it"},
 		{"the nuget push outside the environment", ReleaseWorkflow, "      - maven\n    environment: release\n", "      - maven\n", 1, "job nuget publishes (nuget/login) but does not run in the environment release"},
-		{"a signing secret in the maven job's env", ReleaseWorkflow, "    timeout-minutes: 60\n    steps:\n", "    timeout-minutes: 60\n    env:\n      GPG: ${{ secrets.MAVEN_GPG_PASSPHRASE }}\n    steps:\n", 1, "job maven sets the secret GPG in its env"},
+		{"a signing secret in the maven job's env", ReleaseWorkflow, "    timeout-minutes: 195\n    steps:\n", "    timeout-minutes: 195\n    env:\n      GPG: ${{ secrets.MAVEN_GPG_PASSPHRASE }}\n    steps:\n", 1, "job maven sets the secret GPG in its env"},
 		{"mvn beside the Central token", ReleaseWorkflow, "        run: sh scripts/maven-central.sh", "        run: mvn -B deploy && sh scripts/maven-central.sh", 1, "job maven step 5 runs mvn beside a publish credential"},
 		{"dotnet pack beside the nuget key", ReleaseWorkflow, "        run: dotnet nuget push", "        run: dotnet pack clients/dotnet && dotnet nuget push", 1, "job nuget step 7 runs dotnet pack beside a publish credential"},
 		{"a publish script that installs", MavenCentralScript, "\nset -eu\n", "\nset -eu\nnpm ci\n", 1, "job maven step 5 (scripts/maven-central.sh) runs npm ci beside a publish credential"},

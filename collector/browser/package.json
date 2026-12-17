@@ -1,6 +1,6 @@
 {
   "name": "@signalgate/oss-browser",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0",
   "description": "SignalGate Open Source browser collector: reads device signals in the page and seals them into an sgo1 envelope",
   "license": "Apache-2.0",
   "repository": {

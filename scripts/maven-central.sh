@@ -24,7 +24,8 @@
 #                           the primary key signs, never a subkey
 #   MAVEN_CENTRAL_USERNAME  a Central Portal user token's username and
 #   MAVEN_CENTRAL_PASSWORD  password (not read with --dry-run)
-#   MAVEN_CENTRAL_WAIT      seconds to wait for PUBLISHED (default 2700)
+#   MAVEN_CENTRAL_WAIT      seconds to wait for PUBLISHED (default 10800:
+#                           Central can take over an hour to publish)
 #   MAVEN_CENTRAL_POLL      seconds between two status requests (default 20)
 #
 # No secret is an argument of a command or a file outside that private
@@ -83,7 +84,7 @@ for v in $vars; do
 done
 printf '%s\n' "$MAVEN_GPG_KEY_ID" | grep -qxE '(0x)?([0-9A-Fa-f]{16}|[0-9A-Fa-f]{40})' ||
 	fail "MAVEN_GPG_KEY_ID is not a long key id (16 hex digits) or a fingerprint (40)"
-wait=${MAVEN_CENTRAL_WAIT:-2700} poll=${MAVEN_CENTRAL_POLL:-20}
+wait=${MAVEN_CENTRAL_WAIT:-10800} poll=${MAVEN_CENTRAL_POLL:-20}
 if printf '%s\n' "$wait" "$poll" | grep -qvxE '[0-9]+'; then
 	fail "MAVEN_CENTRAL_WAIT and MAVEN_CENTRAL_POLL are whole seconds"
 fi

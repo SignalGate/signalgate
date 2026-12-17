@@ -22,7 +22,7 @@ public static class Constants
     /// SignalGate Open Source release; the User-Agent embeds it, and the
     /// project's Version carries the same value.
     /// </summary>
-    public const string SdkVersion = "0.1.0-rc.1"; // set by make set-version
+    public const string SdkVersion = "0.1.0"; // set by make set-version
 
     /// <summary>The data-plane version this client speaks: it calls <c>/v1/check</c> and <c>/v1/log</c> only.</summary>
     public const string ApiVersion = "v1";

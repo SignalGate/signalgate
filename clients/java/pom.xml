@@ -5,7 +5,7 @@
 
   <groupId>ai.signalgate</groupId>
   <artifactId>signalgate-oss</artifactId>
-  <version>0.1.0-rc.1</version> <!-- set by make set-version -->
+  <version>0.1.0</version> <!-- set by make set-version -->
   <packaging>jar</packaging>
 
   <name>SignalGate Open Source Java client</name>
