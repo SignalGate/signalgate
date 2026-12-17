@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a change or a new capability for SignalGate Open Source.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a question, use Discussions. A way past detection is a security report, not a feature request: use private vulnerability reporting (SECURITY.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The change you propose
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

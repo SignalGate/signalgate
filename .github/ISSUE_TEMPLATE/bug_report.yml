@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in SignalGate Open Source does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a vulnerability, a detection bypass or an evasion here: use private vulnerability reporting (the Security tab, SECURITY.md). Never paste an API key, an admin token, a private key or a password: redact them.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `signalgate version`, or the image tag, the package version or the commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - server (serve)
+        - worker
+        - CLI (admin, bootstrap, demo, keys, seal, send)
+        - compose stack or image
+        - browser collector
+        - Go client
+        - Node client
+        - Python client
+        - documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands, requests or code, with secrets redacted.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: The relevant lines, with secrets redacted.
+      render: text

@@ -1,0 +1,694 @@
+# The checks of every pull request and push to main. Each job runs make
+# targets that also run on a developer's machine. No job reads a secret; the
+# PHP install steps give Composer the run's read-only token, for GitHub's API
+# quota. The Windows steps run no make: they write out the Makefile's recipe
+# lines, so a change of those recipes is made there too. make lint-workflows
+# and zizmor (in fmt-vet-lint) check this file.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      collector: ${{ steps.filter.outputs.collector }}
+      clients-go: ${{ steps.filter.outputs.clients-go }}
+      clients-node: ${{ steps.filter.outputs.clients-node }}
+      clients-python: ${{ steps.filter.outputs.clients-python }}
+      clients-java: ${{ steps.filter.outputs.clients-java }}
+      clients-php: ${{ steps.filter.outputs.clients-php }}
+      clients-dotnet: ${{ steps.filter.outputs.clients-dotnet }}
+    steps:
+      # The whole history: on a push the filter compares the pushed commit
+      # with the push's before commit. A shallow clone lacks that commit,
+      # and the filter cannot fetch it without the token that
+      # persist-credentials: false leaves out. On a pull request the filter
+      # reads the changed files from the API instead.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # go: the inputs of the path-filtered Go jobs (server-windows,
+      # clients-t1, openapi, licenses, vuln). collector: the collector's
+      # sources and the server's vectors its tests read.
+      - id: filter
+        uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        with:
+          filters: |
+            # Every path-filtered job runs the CI tool (sgci, from
+            # internal/ci, built with the root module) for its budget.
+            shared: &shared
+              - Makefile
+              - testdata/**
+              - .github/workflows/ci.yml
+              - go.mod
+              - go.sum
+              - internal/ci/**
+              - internal/core/credential/**
+              - internal/disclosure/**
+              - internal/release/**
+              - collector/browser/**
+              - go.work
+              - go.work.sum
+            go:
+              - *shared
+              - '**/*.go'
+              - go.mod
+              - go.sum
+              - cmd/**
+              - internal/**
+              - migrations/**
+              - docs/api/**
+              - docs/recipes/**
+              - collector/browser/**
+              - examples/**
+              - compose*.yml
+              - Dockerfile
+              - .dockerignore
+              - .env.example
+              - .golangci.yml
+              - .gitleaks.toml
+              - .goreleaser.yaml
+              - .github/**
+            collector:
+              - *shared
+              - collector/browser/**
+              - internal/core/fields/testdata/**
+              - internal/core/collectorconfig/testdata/**
+            clients-go:
+              - *shared
+              - clients/go/**
+              - clients/go.work
+              - clients/go.work.sum
+            clients-node:
+              - *shared
+              - clients/node/**
+            clients-python:
+              - *shared
+              - clients/python/**
+            clients-java:
+              - *shared
+              - clients/java/**
+              - .mvn/**
+              - clients/.mvn/**
+            clients-php:
+              - *shared
+              - clients/php/**
+            clients-dotnet:
+              - *shared
+              - '[Dd][Ii][Rr][Ee][Cc][Tt][Oo][Rr][Yy].*'
+              - 'clients/[Dd][Ii][Rr][Ee][Cc][Tt][Oo][Rr][Yy].*'
+              - '[Nn][Uu][Gg][Ee][Tt].[Cc][Oo][Nn][Ff][Ii][Gg]'
+              - 'clients/[Nn][Uu][Gg][Ee][Tt].[Cc][Oo][Nn][Ff][Ii][Gg]'
+              - '.[Gg][Ll][Oo][Bb][Aa][Ll][Cc][Oo][Nn][Ff][Ii][Gg]'
+              - 'clients/.[Gg][Ll][Oo][Bb][Aa][Ll][Cc][Oo][Nn][Ff][Ii][Gg]'
+              - clients/dotnet/**
+
+  fmt-vet-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: gofmt, go vet (with the T1 and smoke tags), go mod tidy and the workflow lint
+        run: make ci-fmt-vet
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          inputs: .github/workflows
+          version: 1.32.0
+          advanced-security: false
+      - name: golangci-lint
+        run: make lint
+
+  go-t0:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The unit tests (no Docker)
+        run: make test-short
+
+  go-t1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          coverage: none
+          tools: composer
+          extensions: curl, pcntl
+        env:
+          fail-fast: true
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.404"
+      - name: The Python client's test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e "clients/python[dev]"
+      - name: The PHP client's test dependencies
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: make clients-php-install PHP_COMPOSER_AUTH="$COMPOSER_AUTH"
+      - name: Every suite with Docker, within the skip budget
+        run: make test-budget SKIP_PLATFORM=linux PYTHON=python
+      - name: The examples compile against the clients
+        run: make check-examples PYTHON=python
+
+  # The server's suites run on Linux (CONTRIBUTING.md); this job builds the
+  # Windows binary and runs the tests of its Windows-only code, the
+  # TestWindows... tests (access lists, replacing a read-only file,
+  # Ctrl+Break). -short keeps each package's TestMain from starting
+  # containers: the runner's Docker runs Windows containers, not the Linux
+  # ones the T1 tests need.
+  server-windows:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The Windows binary
+        run: go build -o bin/signalgate.exe ./cmd/signalgate
+      - name: The Windows-only tests
+        run: go test -short -count=1 -run '^TestWindows' ./cmd/... ./internal/...
+
+  clients-t1:
+    needs: changes
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.clients-go == 'true' || needs.changes.outputs.clients-node == 'true' || needs.changes.outputs.clients-python == 'true' || needs.changes.outputs.clients-java == 'true' || needs.changes.outputs.clients-php == 'true' || needs.changes.outputs.clients-dotnet == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          coverage: none
+          tools: composer
+          extensions: curl, pcntl
+        env:
+          fail-fast: true
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.404"
+      - name: The Python client's test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e "clients/python[dev]"
+      - name: The PHP client's test dependencies
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: make clients-php-install PHP_COMPOSER_AUTH="$COMPOSER_AUTH"
+      - name: Every client against a real serve
+        run: make test-clients-t1
+
+  collector:
+    needs: changes
+    if: needs.changes.outputs.collector == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        node:
+          - 20
+          - 22
+          - 24
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: The collector's tests
+        run: make test-report-collector
+      - name: The skip budget
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=collector=bin/test-reports/collector.xml
+      - name: Type-check the sources and the tests
+        run: make ci-collector-typecheck
+      - name: A Chromium for the real-browser test
+        if: matrix.node == 22
+        working-directory: collector/browser
+        run: npx playwright-core install --with-deps chromium
+      - name: The build, in a real browser
+        if: matrix.node == 22
+        env:
+          SG_BROWSER_CHANNEL: chromium
+        run: make test-collector-browser
+
+  clients-go:
+    needs: changes
+    if: needs.changes.outputs.clients-go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        go:
+          - "1.22"
+          - stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: ${{ matrix.go }}
+      - name: The Go client's vet and tests on its Go
+        run: make ci-clients-go
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The skip budget
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-go=bin/test-reports/clients-go.json
+
+  clients-node:
+    needs: changes
+    if: needs.changes.outputs.clients-node == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        node:
+          - 20
+          - 22
+          - 24
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: The Node client's tests
+        run: make test-report-clients-node
+      - name: The skip budget
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-node=bin/test-reports/clients-node.xml
+      - name: Type-check and build
+        run: make ci-clients-node-build
+
+  clients-python:
+    needs: changes
+    if: needs.changes.outputs.clients-python == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+        python:
+          - "3.10"
+          - "3.11"
+          - "3.12"
+          - "3.13"
+        include:
+          - os: windows-2025
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The client and its development tools
+        run: python -m pip install --upgrade pip && python -m pip install -e "clients/python[dev]"
+      - name: ruff and mypy (strict)
+        if: runner.os == 'Linux'
+        run: make ci-clients-python-lint PYTHON=python
+      - name: The Python client's tests
+        if: runner.os == 'Linux'
+        run: make test-report-clients-python PYTHON=python
+      - name: The skip budget
+        if: runner.os == 'Linux'
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-python=bin/test-reports/clients-python.xml
+      - name: The sdist ships no tests
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: make ci-clients-python-sdist PYTHON=python
+      - name: The tests on Windows, within the skip budget
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p bin/test-reports
+          (cd clients/python && python -m pytest -q -p no:cacheprovider --junitxml="$GITHUB_WORKSPACE/bin/test-reports/clients-python.xml")
+          go run -buildvcs=false ./internal/ci/cmd/sgci skip-budget --baseline testdata/ci/skip-baseline.json --platform windows --report clients-python=bin/test-reports/clients-python.xml
+
+  clients-java:
+    needs: changes
+    if: needs.changes.outputs.clients-java == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        java:
+          - "17"
+          - "25"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: The Java client's build and tests on its Java (the release floor and the latest LTS)
+        run: make test-report-clients-java
+      - name: The skip budget
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-java=clients/java/target/surefire-reports
+
+  clients-php:
+    needs: changes
+    if: needs.changes.outputs.clients-php == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        php:
+          - "8.1"
+          - "8.5"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer
+          extensions: curl, pcntl
+        env:
+          fail-fast: true
+      - name: The PHP client's test dependencies
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: make clients-php-install PHP_COMPOSER_AUTH="$COMPOSER_AUTH"
+      # PHPUnit's event log names each test as it starts, so a job cut off
+      # at its timeout names the test that ran.
+      - name: The PHP client's tests on its PHP (the floor and the latest)
+        run: make test-report-clients-php PHPUNIT_FLAGS=--log-events-text=php://stderr
+      - name: The skip budget
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-php=bin/test-reports/clients-php.xml
+
+  # The PHP client on Windows, on the latest PHP alone (whether the suite
+  # passes on Windows on the composer.json floor is not settled yet), with
+  # curl and no pcntl, which Windows lacks: the tests that need pcntl skip,
+  # as the baseline's windows list allows. Its php-version is internal/ci's
+  # PHPLatest, written out by hand: change the two together.
+  clients-php-windows:
+    needs: changes
+    if: needs.changes.outputs.clients-php == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          coverage: none
+          tools: composer
+          extensions: curl
+        env:
+          fail-fast: true
+      - name: The PHP client's test dependencies
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: cd clients/php && COMPOSER_HOME="$GITHUB_WORKSPACE/clients/php/.composer" composer install --no-plugins --no-scripts --no-interaction --no-progress
+      # PHPUnit's event log names each test as it starts, so a run cut off
+      # at the step's timeout names the test that ran. It goes to a file:
+      # on Windows PHPUnit cannot lock php://stderr, and the warning it
+      # gives fails the run (failOnWarning).
+      - name: The tests on Windows, within the skip budget
+        timeout-minutes: 15
+        run: |
+          mkdir -p bin/test-reports
+          (cd clients/php && php vendor/bin/phpunit --no-progress --log-junit "$GITHUB_WORKSPACE/bin/test-reports/clients-php.xml" --log-events-text "$GITHUB_WORKSPACE/bin/test-reports/clients-php-events.txt")
+          go run -buildvcs=false ./internal/ci/cmd/sgci skip-budget --baseline testdata/ci/skip-baseline.json --platform windows --report clients-php=bin/test-reports/clients-php.xml
+      - name: The last events of a failed or cut-off test run
+        if: failure()
+        run: if [ -f bin/test-reports/clients-php-events.txt ]; then tail -n 40 bin/test-reports/clients-php-events.txt; fi
+
+  clients-dotnet:
+    needs: changes
+    if: needs.changes.outputs.clients-dotnet == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.404"
+      - name: The .NET client's build (every warning an error) and tests
+        if: runner.os == 'Linux'
+        run: make test-report-clients-dotnet
+      - name: The skip budget
+        if: runner.os == 'Linux'
+        run: make ci-budget SKIP_PLATFORM=linux BUDGET_REPORTS=clients-dotnet=bin/test-reports/clients-dotnet.xml
+      - name: The code style
+        if: runner.os == 'Linux'
+        run: make ci-clients-dotnet-format
+      - name: The build, the tests and the code style on Windows, within the skip budget
+        if: runner.os == 'Windows'
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+          DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+          TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          mkdir -p bin/test-reports
+          rm -f bin/test-reports/clients-dotnet.xml
+          (cd clients/dotnet && dotnet build -warnaserror)
+          (cd clients/dotnet && dotnet test --no-build -- --report-xunit-junit --report-xunit-junit-filename clients-dotnet.xml --results-directory "$GITHUB_WORKSPACE/bin/test-reports")
+          (cd clients/dotnet && dotnet format --verify-no-changes)
+          go run -buildvcs=false ./internal/ci/cmd/sgci skip-budget --baseline testdata/ci/skip-baseline.json --platform windows --report clients-dotnet=bin/test-reports/clients-dotnet.xml
+
+  openapi:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The API document's lint
+        run: make ci-openapi
+
+  licenses:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The licence check and THIRD_PARTY_NOTICES
+        run: make licenses notices
+
+  vuln:
+    needs: changes
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.clients-go == 'true' || needs.changes.outputs.collector == 'true' || needs.changes.outputs.clients-node == 'true' || needs.changes.outputs.clients-python == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: pip-audit
+        run: python -m pip install --upgrade pip && python -m pip install "pip-audit==2.9.0"
+      - name: govulncheck (blocking)
+        run: make vuln
+      - name: npm audit of the runtime dependencies (blocking) and pip-audit
+        run: make audit PYTHON=python
+
+  disclosure:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # On a pull request, its head commit, not GitHub's merge of it into
+      # the base: the range checks below read the pull request's own
+      # commits, and that merge commit carries no sign-off.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+      - name: The public scan of the tree
+        run: make scan
+      - name: The public scan of the pull request's commits, messages and identities
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: make scan SCAN_ARGS="--tree=none --base $BASE_SHA"
+      - name: gitleaks
+        env:
+          GITLEAKS_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..HEAD', github.event.pull_request.base.sha) || '' }}
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.29.1
+          make gitleaks GITLEAKS_RANGE="$GITLEAKS_RANGE"
+      - name: One root commit
+        env:
+          ROOT_COMMIT: ${{ vars.OSS_ROOT_COMMIT }}
+        run: make root-guard ROOT_COMMIT="$ROOT_COMMIT"
+      - name: Every commit of the pull request signed off by its author
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: make dco DCO_BASE="$BASE_SHA"
+
+  ci-ok:
+    needs:
+      - changes
+      - fmt-vet-lint
+      - go-t0
+      - go-t1
+      - server-windows
+      - clients-t1
+      - collector
+      - clients-go
+      - clients-node
+      - clients-python
+      - clients-java
+      - clients-php
+      - clients-php-windows
+      - clients-dotnet
+      - openapi
+      - licenses
+      - vuln
+      - disclosure
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped by its path filter
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "a job of this run ended $r"; exit 1 ;;
+            esac
+          done

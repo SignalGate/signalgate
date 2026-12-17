@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The T1 runner alone (tests-t1/): the repository's T1 harness
+     (make test-clients-t1) runs it against a real signalgate serve. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         cacheResult="false"
+         colors="false"
+         failOnRisky="true"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
+         failOnEmptyTestSuite="true"
+         failOnSkipped="true"
+         failOnIncomplete="true"
+         displayDetailsOnSkippedTests="true">
+    <testsuites>
+        <testsuite name="clients-php-t1">
+            <directory>tests-t1</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <ini name="error_reporting" value="-1"/>
+    </php>
+</phpunit>

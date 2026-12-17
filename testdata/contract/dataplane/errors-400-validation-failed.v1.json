@@ -1,0 +1,361 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "400 VALIDATION_FAILED",
+  "description": "The body is not a JSON object, a required field is missing, or a field breaks its rule. One detail per field, never sanitised (the request schema is public).",
+  "cases": [
+    {
+      "name": "body is not JSON",
+      "request": {
+        "authorization": "$api_key",
+        "raw_body": "user_id=u1&ip=198.51.100.7"
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "body",
+            "issue": "malformed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "body is a JSON array",
+      "request": {
+        "authorization": "$api_key",
+        "raw_body": "[]"
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "body",
+            "issue": "malformed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "every required field missing",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "user_id",
+            "issue": "required"
+          },
+          {
+            "field": "ip",
+            "issue": "required"
+          },
+          {
+            "field": "method",
+            "issue": "required"
+          },
+          {
+            "field": "timestamp",
+            "issue": "required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty and null required fields",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "",
+          "ip": "198.51.100.7",
+          "method": null,
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "user_id",
+            "issue": "required"
+          },
+          {
+            "field": "method",
+            "issue": "required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip with an IPv6 zone",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "fe80::1%eth0",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "ip",
+            "issue": "invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip as a forwarded list",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7, 203.0.113.9",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "ip",
+            "issue": "invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ip with leading zeros",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.051.100.007",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "ip",
+            "issue": "invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "user_id longer than 128 characters",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "user_id",
+            "issue": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "name": "method longer than 128 characters",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "method",
+            "issue": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fields of the wrong type",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": 42,
+          "ip": "198.51.100.7",
+          "method": [
+            "signup"
+          ],
+          "timestamp": "$now",
+          "envelope": "$envelope:valid",
+          "custom": "utm=ads"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "user_id",
+            "issue": "invalid"
+          },
+          {
+            "field": "method",
+            "issue": "invalid"
+          },
+          {
+            "field": "custom",
+            "issue": "invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "timestamp not RFC 3339",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "2026-11-23 10:00:00",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "timestamp",
+            "issue": "invalid"
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom with more than 16 keys",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid",
+          "custom": {
+            "k00": 0,
+            "k01": 1,
+            "k02": 2,
+            "k03": 3,
+            "k04": 4,
+            "k05": 5,
+            "k06": 6,
+            "k07": 7,
+            "k08": 8,
+            "k09": 9,
+            "k10": 10,
+            "k11": 11,
+            "k12": 12,
+            "k13": 13,
+            "k14": 14,
+            "k15": 15,
+            "k16": 16
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "custom",
+            "issue": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom larger than 1 KiB",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid",
+          "custom": {
+            "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "code": "VALIDATION_FAILED",
+        "details": [
+          {
+            "field": "custom",
+            "issue": "out_of_range"
+          }
+        ]
+      }
+    }
+  ],
+  "example": {
+    "status": 400,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "message": "the request body breaks the data-plane schema",
+        "request_id": "example-request-id",
+        "details": [
+          {
+            "field": "ip",
+            "issue": "invalid",
+            "message": "ip must be one IPv4 or IPv6 literal"
+          }
+        ]
+      }
+    }
+  }
+}

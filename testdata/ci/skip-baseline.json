@@ -1,0 +1,245 @@
+{
+  "format": "signalgate-skip-baseline",
+  "version": 1,
+  "suites": {
+    "go": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    },
+    "clients-go": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    },
+    "clients-node": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    },
+    "clients-python": {
+      "darwin": [
+        {
+          "name": "tests.test_dual_stack::test_a_halt_during_the_race_ends_it_and_closes_both_sockets",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[1000]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[2000]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[3000]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[500]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_both_families_failing_reports_the_first_familys_error",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_each_address_of_one_family_gets_its_share",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_log_with_its_default_timeout_is_delivered_over_ipv4",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_one_familys_first_error_is_reported",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_the_other_family_starts_after_300_ms",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_hardening::test_a_cut_ends_a_connect_that_has_not_completed[before]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_hardening::test_a_cut_ends_a_connect_that_has_not_completed[during]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_hardening::test_close_cuts_a_log_attempt_that_is_still_connecting[connecting]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_hardening::test_connect_over_several_addresses_fails_open_within_the_timeout[one listener four times]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        },
+        {
+          "name": "tests.test_hardening::test_connect_over_several_addresses_fails_open_within_the_timeout[two listeners]",
+          "reason": "needs a connect to a full loopback accept queue to stay pending; this host resets it"
+        }
+      ],
+      "linux": [
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[500]",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[1000]",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[2000]",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_a_name_whose_ipv6_path_drops_packets_is_reached_over_ipv4[3000]",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_log_with_its_default_timeout_is_delivered_over_ipv4",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        },
+        {
+          "name": "tests.test_dual_stack::test_both_families_failing_reports_the_first_familys_error",
+          "reason": "needs localhost to resolve to ::1 and 127.0.0.1; a runner whose /etc/hosts maps localhost to 127.0.0.1 only skips it"
+        }
+      ],
+      "windows": [
+        {
+          "name": "tests.test_fork::test_a_client_built_before_the_fork_delivers_the_childs_logs[unused]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_client_built_before_the_fork_delivers_the_childs_logs[used]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_check_in_the_child_keeps_its_deadline",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_parent_and_child_never_share_a_connection",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_events_queued_at_the_fork_stay_the_parents",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_pool_lock_a_parent_thread_holds_at_the_fork_does_not_stop_the_child[tracked]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_pool_lock_a_parent_thread_holds_at_the_fork_does_not_stop_the_child[untracked]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_child_exits_normally_after_a_parent_thread_held_a_pool_lock[in the session]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_fork::test_a_child_exits_normally_after_a_parent_thread_held_a_pool_lock[closed]",
+          "reason": "needs os.fork, which Windows lacks"
+        },
+        {
+          "name": "tests.test_hardening::test_a_forked_child_does_not_wait_for_the_parents_lookup",
+          "reason": "needs os.fork, which Windows lacks"
+        }
+      ]
+    },
+    "clients-java": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    },
+    "clients-php": {
+      "darwin": [
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testANameWhoseIPv6PathDropsPacketsIsReachedOverIPv4",
+          "reason": "needs a host that leaves a connect to a full loopback accept queue pending; this one resets it"
+        }
+      ],
+      "linux": [],
+      "windows": [
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testAChildForkedInAWebRequestLogsOnAConnectionOfItsOwn",
+          "reason": "needs ext-pcntl and ext-posix"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testAFreshConnectionWhoseLookupStallsLeavesTheDeliveryOnTheKeptOne",
+          "reason": "needs a system resolver the test can stall: mDNS on macOS, one that reads HOSTALIASES elsewhere"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testALogDeliveryThatOnlyReusesAConnectionStartsNoLookupInItsLoop",
+          "reason": "needs a system resolver the test can stall: mDNS on macOS, one that reads HOSTALIASES elsewhere"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testALookupCutOffInTheFirstLogAttemptLeavesNoAttemptAfterTheDeadline",
+          "reason": "needs a system resolver the test can stall: mDNS on macOS, one that reads HOSTALIASES elsewhere"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testANameWhoseIPv6PathDropsPacketsIsReachedOverIPv4",
+          "reason": "needs a host that leaves a connect to a full loopback accept queue pending; this one resets it"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::testANameWhoseLookupStallsIsBoundedByTheDeadline",
+          "reason": "needs a system resolver the test can stall: mDNS on macOS, one that reads HOSTALIASES elsewhere"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.LogTest::testAForkedChildHasAClientOfItsOwn",
+          "reason": "needs ext-pcntl"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.LogTest::testAForkedChildLogsOnConnectionsOfItsOwn",
+          "reason": "needs ext-pcntl"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.LogTest::testASignalHandlersLogAndCloseDuringAFlushLeaveTheEventSent",
+          "reason": "needs ext-pcntl"
+        }
+      ]
+    },
+    "clients-dotnet": {
+      "darwin": [
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::ALogWithItsDefaultTimeoutIsDeliveredOverIPv4",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::ANameWhoseIPv6PathDropsPacketsIsReachedOverIPv4(budgetMs: 1000)",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::ANameWhoseIPv6PathDropsPacketsIsReachedOverIPv4(budgetMs: 3000)",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::ANameWhoseIPv6PathDropsPacketsIsReachedOverIPv4(budgetMs: 500)",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::ASetUpCutByTheDeadlineIsATimeoutEveryTime(stall: \"connect\")",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        },
+        {
+          "name": "SignalGate.Oss.Tests.HardeningTest::TheFirstAddressFamilyIsTriedFirst",
+          "reason": "needs a full loopback accept queue that leaves a new connect pending, and this host resets such a connect"
+        }
+      ],
+      "linux": [],
+      "windows": []
+    },
+    "collector": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    },
+    "clients-t1": {
+      "darwin": [],
+      "linux": [],
+      "windows": []
+    }
+  }
+}

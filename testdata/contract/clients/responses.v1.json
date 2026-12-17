@@ -1,0 +1,1510 @@
+{
+  "contract": "client-response",
+  "version": 1,
+  "description": "The answers a client can get from /v1/check and /v1/log, each with what the client must do. The server's tests check every answer marked documented against docs/api/openapi.yaml (and that every other one is not an answer the document allows), and every client's tests serve each answer from a local stub and compare the outcome.",
+  "directives": "Each case is one answer to one call of route (check or log) at path (default /v1/check or /v1/log; a path with a prefix, such as /v0/v1/check, means the client's base_url is the stub's URL plus that prefix). The stub answers status with exactly these headers and the body: body is a JSON value the stub writes (any serialisation), raw_body the exact text. With body_bytes, the one \"$pad\" in raw_body is replaced by x characters so that the answer is exactly body_bytes long. documented is true when docs/api/openapi.yaml allows the answer for that request (a SignalGate Open Source server of this version can send it); every other answer comes from another kind of server, a proxy or a later version.",
+  "expectations": "expect is what the client does under its default options (fail open, 3 log retries). For check, result is the CheckResult returned: action verbatim, is_block true for block only, check_id and envelope_error null when empty (None, undefined or \"\"), processing_time_us null when absent, request_id the answer's X-Request-Id header (null when it has none), failed_open. Or raises is the error raised: class, status, code (\"\" when the answer carries none), message_contains (substrings of the message), hint (true: the error's hint is the hint text below and the message contains it), details (the answer's error.details as {field, issue, message?}, [] when none) and request_id (the error body's request_id, else the X-Request-Id header, else null). For log, log is sent or dropped, and reason the log_dropped_total reason of a drop. attempts is the number of requests the client makes for the call: a redirect is never followed, check never retries, log retries only network errors and 5xx. warn is none (no WARN line), once (a WARN for the first such answer and none when the same answer comes again on the same client) or yes (a WARN). The client's counters after one call (for log, after close()) follow from expect: check_failed_open_total is 1 when result.failed_open is true and 0 otherwise (raises included), and log_dropped_total is 1 under reason when log is dropped and 0 under every reason when log is sent. A member absent from expect is not fixed.",
+  "hint": "is base_url your SignalGate Open Source server?",
+  "max_answer_bytes": 65536,
+  "cases": [
+    {
+      "name": "allow",
+      "description": "The verdict allow: is_block is false.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-allow"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "allow",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-allow",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "block",
+      "description": "The verdict block: the only action that blocks.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-block"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "block",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "block",
+          "is_block": true,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-block",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "dry_run_block",
+      "description": "A shadow block: treated as allow by the caller, so is_block is false.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-dry-run-block"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-dry-run-block",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "an unknown action is passed through",
+      "description": "A later server's action the client does not know: returned verbatim, is_block false, one WARN per distinct value.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-unknown-action"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "notify",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "notify",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-unknown-action",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error ENVELOPE_MISSING",
+      "description": "A verdict, not an error: no envelope was sent. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-envelope-missing"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "ENVELOPE_MISSING"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "ENVELOPE_MISSING",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-envelope-missing",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error ENVELOPE_FORMAT_UNSUPPORTED",
+      "description": "A verdict, not an error: the envelope is not the sgo1 string. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-envelope-format-unsupported"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-envelope-format-unsupported",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error ENVELOPE_KEY_UNKNOWN",
+      "description": "A verdict, not an error: the envelope was sealed for a key this server does not hold. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-envelope-key-unknown"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "ENVELOPE_KEY_UNKNOWN"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "ENVELOPE_KEY_UNKNOWN",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-envelope-key-unknown",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error ENVELOPE_TENANT_MISMATCH",
+      "description": "A verdict, not an error: the envelope was sealed for another tenant's collector. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-envelope-tenant-mismatch"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "ENVELOPE_TENANT_MISMATCH"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "ENVELOPE_TENANT_MISMATCH",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-envelope-tenant-mismatch",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error INVALID_PAYLOAD",
+      "description": "A verdict, not an error: the envelope did not decode or decrypt. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-invalid-payload"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "INVALID_PAYLOAD"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "INVALID_PAYLOAD",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-invalid-payload",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "envelope_error REQUEST_REJECTED",
+      "description": "A verdict, not an error: the replay guard refused the envelope. The client returns it with envelope_error set and warns once per distinct code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-request-rejected"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "dry_run_block",
+          "processing_time_us": 1840,
+          "envelope_error": "REQUEST_REJECTED"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "dry_run_block",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "REQUEST_REJECTED",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-request-rejected",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "a raw envelope code is passed through",
+      "description": "The server sends REQUEST_REJECTED in place of this raw code, but the API document allows it; the client handles it like any other code.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-raw-code"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "block",
+          "processing_time_us": 1840,
+          "envelope_error": "REPLAY_NONCE_REUSED"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "block",
+          "is_block": true,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": "REPLAY_NONCE_REUSED",
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-raw-code",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "once"
+      }
+    },
+    {
+      "name": "unknown members are ignored",
+      "description": "A later server may add members to data and to the answer: the client ignores them.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-extra-members"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "allow",
+          "processing_time_us": 1840,
+          "future_member": {
+            "x": 1
+          }
+        },
+        "meta": {
+          "v": 2
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-extra-members",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "a missing processing_time_us is not malformed",
+      "description": "Only a string action and a string check_id are required of a 2xx: processing_time_us is null when absent.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-no-processing-time"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "allow"
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-no-processing-time",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "a fractional processing_time_us and an empty envelope_error are absent",
+      "description": "Members of the wrong form are left out, not taken: a processing_time_us that is not an integer is null, and an empty envelope_error is no code (null, no WARN).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-typed-members"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": "allow",
+          "processing_time_us": 12.5,
+          "envelope_error": ""
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-typed-members",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "malformed 2xx: no data",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-no-data"
+      },
+      "body": {
+        "ok": true
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-no-data",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: data null",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-data-null"
+      },
+      "body": {
+        "ok": true,
+        "data": null
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-data-null",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: data an array",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-data-an-array"
+      },
+      "body": {
+        "ok": true,
+        "data": [
+          "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "allow"
+        ]
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-data-an-array",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: action missing",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-action-missing"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-action-missing",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: action a number",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-action-a-number"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "action": 2,
+          "processing_time_us": 1840
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-action-a-number",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: check_id missing",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-check-id-missing"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "action": "allow",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-check-id-missing",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: check_id a number",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-check-id-a-number"
+      },
+      "body": {
+        "ok": true,
+        "data": {
+          "check_id": 7,
+          "action": "allow",
+          "processing_time_us": 1840
+        }
+      },
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-check-id-a-number",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: a JSON array",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-a-json-array"
+      },
+      "body": [
+        {
+          "action": "allow"
+        }
+      ],
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-a-json-array",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: not JSON",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-not-json"
+      },
+      "raw_body": "allow\n",
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-not-json",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "malformed 2xx: an empty body",
+      "description": "A 2xx without a string action and a string check_id is malformed: check fails open (allow, failed_open true, counted).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-malformed-an-empty-body"
+      },
+      "raw_body": "",
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-malformed-an-empty-body",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "an answer at the 64 KiB cap is read",
+      "description": "A client reads at most 64 KiB (65536 bytes) of an answer: an answer of exactly that size is read whole (its unknown pad member is ignored).",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-at-cap"
+      },
+      "raw_body": "{\"ok\":true,\"data\":{\"check_id\":\"019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57\",\"action\":\"allow\",\"processing_time_us\":1840,\"pad\":\"$pad\"}}",
+      "body_bytes": 65536,
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+          "envelope_error": null,
+          "processing_time_us": 1840,
+          "request_id": "req-fixture-at-cap",
+          "failed_open": false
+        },
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "a 2xx over the 64 KiB cap is malformed",
+      "description": "One byte over the cap: the client stops reading, so the answer is malformed and check fails open.",
+      "route": "check",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-over-cap"
+      },
+      "raw_body": "{\"ok\":true,\"data\":{\"check_id\":\"019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57\",\"action\":\"allow\",\"processing_time_us\":1840,\"pad\":\"$pad\"}}",
+      "body_bytes": 65537,
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-over-cap",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "400 VALIDATION_FAILED",
+      "description": "A caller bug: the client raises ServerError with the code and every detail.",
+      "route": "check",
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-400"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "the request body breaks the data-plane schema",
+          "request_id": "req-fixture-400",
+          "details": [
+            {
+              "field": "ip",
+              "issue": "invalid",
+              "message": "ip must be one IPv4 or IPv6 literal"
+            }
+          ]
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 400,
+          "code": "VALIDATION_FAILED",
+          "message_contains": [
+            "the request body breaks the data-plane schema"
+          ],
+          "hint": false,
+          "details": [
+            {
+              "field": "ip",
+              "issue": "invalid",
+              "message": "ip must be one IPv4 or IPv6 literal"
+            }
+          ],
+          "request_id": "req-fixture-400"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "a 4xx over the 64 KiB cap has no code",
+      "description": "An error answer below 500 over the cap is not parsed: ServerError with its status and an empty code (a 5xx over the cap fails open instead).",
+      "route": "check",
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-400-over-cap"
+      },
+      "raw_body": "{\"ok\":false,\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"the request body breaks the data-plane schema\",\"request_id\":\"req-fixture-400-over-cap\",\"pad\":\"$pad\"}}",
+      "body_bytes": 65537,
+      "documented": false,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 400,
+          "code": "",
+          "message_contains": [],
+          "hint": false,
+          "details": [],
+          "request_id": "req-fixture-400-over-cap"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "401 UNAUTHORIZED",
+      "description": "An unknown, revoked or expired key: ServerError with the hint.",
+      "route": "check",
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-401"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Invalid API key",
+          "request_id": "req-fixture-401"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "message_contains": [
+            "Invalid API key"
+          ],
+          "hint": true,
+          "details": [],
+          "request_id": "req-fixture-401"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "401 for a bearer that is not an sgk_ key",
+      "description": "The server names the expected credential; the client adds the hint.",
+      "route": "check",
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-401-not-sgk"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "expected an sgk_ API key issued by this server",
+          "request_id": "req-fixture-401-not-sgk"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "message_contains": [
+            "expected an sgk_ API key issued by this server"
+          ],
+          "hint": true,
+          "details": [],
+          "request_id": "req-fixture-401-not-sgk"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "an HTML 401 from another server",
+      "description": "base_url is not a SignalGate Open Source server: no code, and the hint.",
+      "route": "check",
+      "status": 401,
+      "headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "WWW-Authenticate": "Basic realm=\"site\""
+      },
+      "raw_body": "<html><head><title>401 Authorization Required</title></head><body><h1>401 Authorization Required</h1></body></html>\n",
+      "documented": false,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 401,
+          "code": "",
+          "message_contains": [],
+          "hint": true,
+          "details": [],
+          "request_id": null
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "404 API_VERSION_UNSUPPORTED",
+      "description": "base_url ends in /v0, so the client calls /v0/v1/check: the server answers API_VERSION_UNSUPPORTED and the client adds the hint.",
+      "route": "check",
+      "path": "/v0/v1/check",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-404-v0"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "API_VERSION_UNSUPPORTED",
+          "message": "this server serves /v1; use a SignalGate Open Source client",
+          "request_id": "req-fixture-404-v0"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 404,
+          "code": "API_VERSION_UNSUPPORTED",
+          "message_contains": [
+            "this server serves /v1; use a SignalGate Open Source client"
+          ],
+          "hint": true,
+          "details": [],
+          "request_id": "req-fixture-404-v0"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "404 NOT_FOUND under a wrong prefix",
+      "description": "base_url carries a path the server does not serve (here /api): NOT_FOUND and the hint.",
+      "route": "check",
+      "path": "/api/v1/check",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-404-prefix"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "no such route",
+          "request_id": "req-fixture-404-prefix"
+        }
+      },
+      "documented": false,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message_contains": [
+            "no such route"
+          ],
+          "hint": true,
+          "details": [],
+          "request_id": "req-fixture-404-prefix"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "an HTML 404 from another server",
+      "description": "base_url points at a web server that is not SignalGate Open Source: no code, and the hint.",
+      "route": "check",
+      "status": 404,
+      "headers": {
+        "Content-Type": "text/html; charset=utf-8"
+      },
+      "raw_body": "<!doctype html><html><body><h1>Not Found</h1><p>The requested URL was not found on this server.</p></body></html>\n",
+      "documented": false,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 404,
+          "code": "",
+          "message_contains": [],
+          "hint": true,
+          "details": [],
+          "request_id": null
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "413 PAYLOAD_TOO_LARGE",
+      "description": "A body over 64 KiB: ServerError.",
+      "route": "check",
+      "status": 413,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-413"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "PAYLOAD_TOO_LARGE",
+          "message": "the request body is larger than 64 KiB",
+          "request_id": "req-fixture-413"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 413,
+          "code": "PAYLOAD_TOO_LARGE",
+          "message_contains": [
+            "the request body is larger than 64 KiB"
+          ],
+          "hint": false,
+          "details": [],
+          "request_id": "req-fixture-413"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "422 TIMESTAMP_OUT_OF_WINDOW",
+      "description": "The event's timestamp is more than 10 minutes from the server's clock: ServerError.",
+      "route": "check",
+      "status": 422,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-422"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "TIMESTAMP_OUT_OF_WINDOW",
+          "message": "timestamp is more than 10m0s away from the server's clock",
+          "request_id": "req-fixture-422"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 422,
+          "code": "TIMESTAMP_OUT_OF_WINDOW",
+          "message_contains": [
+            "timestamp is more than 10m0s away from the server's clock"
+          ],
+          "hint": false,
+          "details": [],
+          "request_id": "req-fixture-422"
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "a 307 is never followed",
+      "description": "Redirects are refused, so the bearer key never reaches another URL: ServerError REDIRECT_REFUSED with the hint, and no request to Location.",
+      "route": "check",
+      "status": 307,
+      "headers": {
+        "Location": "/redirected/v1/check",
+        "Content-Length": "0"
+      },
+      "raw_body": "",
+      "documented": false,
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 307,
+          "code": "REDIRECT_REFUSED",
+          "message_contains": [],
+          "hint": true,
+          "details": [],
+          "request_id": null
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "500 INTERNAL_ERROR fails open",
+      "description": "A server fault: check fails open (allow, failed_open true) and does not retry.",
+      "route": "check",
+      "status": 500,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-500"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "internal error",
+          "request_id": "req-fixture-500"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": "req-fixture-500",
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "502 from a proxy fails open",
+      "description": "A proxy in front of the server: check fails open.",
+      "route": "check",
+      "status": 502,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "raw_body": "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>\n",
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": null,
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "a 5xx over the 64 KiB cap fails open",
+      "description": "A proxy's 5xx page one byte over the cap: a 5xx fails open whatever its size, before its body is looked at (only an error answer below 500 over the cap is a ServerError).",
+      "route": "check",
+      "status": 502,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "raw_body": "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><!-- $pad --></body></html>\n",
+      "body_bytes": 65537,
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": null,
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "503 with no body fails open",
+      "description": "A load balancer without a healthy server: check fails open.",
+      "route": "check",
+      "status": 503,
+      "headers": {
+        "Content-Length": "0",
+        "Retry-After": "1"
+      },
+      "raw_body": "",
+      "documented": false,
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": null,
+          "envelope_error": null,
+          "processing_time_us": null,
+          "request_id": null,
+          "failed_open": true
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "name": "log 202",
+      "description": "The answer of /v1/log: the event is sent.",
+      "route": "log",
+      "status": 202,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-202"
+      },
+      "body": {
+        "ok": true
+      },
+      "documented": true,
+      "expect": {
+        "log": "sent",
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "log: any 2xx is sent",
+      "description": "log() does not read a 2xx answer's body: a 200 means the event is sent.",
+      "route": "log",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-200"
+      },
+      "body": {
+        "ok": true
+      },
+      "documented": false,
+      "expect": {
+        "log": "sent",
+        "attempts": 1,
+        "warn": "none"
+      }
+    },
+    {
+      "name": "log 400 VALIDATION_FAILED is dropped",
+      "description": "A 4xx is a caller bug: the event is dropped at once as rejected, with a WARN, and never retried.",
+      "route": "log",
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-400"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_FAILED",
+          "message": "the request body breaks the data-plane schema",
+          "request_id": "req-fixture-log-400",
+          "details": [
+            {
+              "field": "ip",
+              "issue": "invalid",
+              "message": "ip must be one IPv4 or IPv6 literal"
+            }
+          ]
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log 401 UNAUTHORIZED is dropped",
+      "description": "A 4xx is a caller bug: the event is dropped at once as rejected, with a WARN, and never retried.",
+      "route": "log",
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-401"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Invalid API key",
+          "request_id": "req-fixture-log-401"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log 404 API_VERSION_UNSUPPORTED is dropped",
+      "description": "A 4xx is a caller bug: the event is dropped at once as rejected, with a WARN, and never retried.",
+      "route": "log",
+      "path": "/v0/v1/log",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-404"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "API_VERSION_UNSUPPORTED",
+          "message": "this server serves /v1; use a SignalGate Open Source client",
+          "request_id": "req-fixture-log-404"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log 413 PAYLOAD_TOO_LARGE is dropped",
+      "description": "A 4xx is a caller bug: the event is dropped at once as rejected, with a WARN, and never retried.",
+      "route": "log",
+      "status": 413,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-413"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "PAYLOAD_TOO_LARGE",
+          "message": "the request body is larger than 64 KiB",
+          "request_id": "req-fixture-log-413"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log 422 TIMESTAMP_OUT_OF_WINDOW is dropped",
+      "description": "A 4xx is a caller bug: the event is dropped at once as rejected, with a WARN, and never retried.",
+      "route": "log",
+      "status": 422,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-422"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "TIMESTAMP_OUT_OF_WINDOW",
+          "message": "timestamp is more than 10m0s away from the server's clock",
+          "request_id": "req-fixture-log-422"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log: a 307 is never followed",
+      "description": "A redirect is dropped as rejected without a retry and without a request to Location.",
+      "route": "log",
+      "status": 307,
+      "headers": {
+        "Location": "/redirected/v1/log",
+        "Content-Length": "0"
+      },
+      "raw_body": "",
+      "documented": false,
+      "expect": {
+        "log": "dropped",
+        "reason": "rejected",
+        "attempts": 1,
+        "warn": "yes"
+      }
+    },
+    {
+      "name": "log 500 is retried",
+      "description": "A 5xx is retried (3 retries with backoff from 200 ms); with the same answer every time the event is dropped as retry_exhausted after 4 attempts.",
+      "route": "log",
+      "status": 500,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": "req-fixture-log-500"
+      },
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "internal error",
+          "request_id": "req-fixture-log-500"
+        }
+      },
+      "documented": true,
+      "expect": {
+        "log": "dropped",
+        "reason": "retry_exhausted",
+        "attempts": 4
+      }
+    },
+    {
+      "name": "log 502 is retried",
+      "description": "A proxy's 5xx is retried like the server's.",
+      "route": "log",
+      "status": 502,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "raw_body": "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>\n",
+      "documented": false,
+      "expect": {
+        "log": "dropped",
+        "reason": "retry_exhausted",
+        "attempts": 4
+      }
+    },
+    {
+      "name": "log: a 5xx over the 64 KiB cap is retried",
+      "description": "A proxy's 5xx page one byte over the cap is retried like any 5xx, whatever its size, and dropped once the retries are spent.",
+      "route": "log",
+      "status": 502,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "raw_body": "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><!-- $pad --></body></html>\n",
+      "body_bytes": 65537,
+      "documented": false,
+      "expect": {
+        "log": "dropped",
+        "reason": "retry_exhausted",
+        "attempts": 4
+      }
+    },
+    {
+      "name": "log 503 is retried",
+      "description": "A 503 with no body is retried.",
+      "route": "log",
+      "status": 503,
+      "headers": {
+        "Content-Length": "0"
+      },
+      "raw_body": "",
+      "documented": false,
+      "expect": {
+        "log": "dropped",
+        "reason": "retry_exhausted",
+        "attempts": 4
+      }
+    }
+  ]
+}

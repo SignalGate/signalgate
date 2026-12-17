@@ -1,0 +1,55 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "422 TIMESTAMP_OUT_OF_WINDOW",
+  "description": "The request timestamp is more than 10 minutes from the server's clock, on both routes. Checked before the envelope is opened, so the envelope is not spent. Reveals only the server clock.",
+  "cases": [
+    {
+      "name": "check eleven minutes old",
+      "request": {
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now-11m",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 422,
+        "code": "TIMESTAMP_OUT_OF_WINDOW"
+      }
+    },
+    {
+      "name": "log eleven minutes ahead",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now+11m",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 422,
+        "code": "TIMESTAMP_OUT_OF_WINDOW"
+      }
+    }
+  ],
+  "example": {
+    "status": 422,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "TIMESTAMP_OUT_OF_WINDOW",
+        "message": "timestamp is more than 10m0s away from the server's clock",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

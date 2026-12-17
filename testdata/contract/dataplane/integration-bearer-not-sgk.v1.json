@@ -1,0 +1,75 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "integration errors",
+  "row": "a bearer that is not a well-formed sgk_ key",
+  "description": "A key with another prefix or a mistyped paste: 401 UNAUTHORIZED with a hint, before any lookup. A well-formed but unknown key keeps the generic message (errors-401-unauthorized).",
+  "cases": [
+    {
+      "name": "a key with another prefix",
+      "request": {
+        "authorization": "Bearer pk_0123456789abcdefghijABCDEFGHIJ0123456789abcdefgh",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "expected an sgk_ API key issued by this server"
+      }
+    },
+    {
+      "name": "sgk_ with a bad checksum",
+      "request": {
+        "authorization": "Bearer sgk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "expected an sgk_ API key issued by this server"
+      }
+    },
+    {
+      "name": "a truncated key",
+      "request": {
+        "authorization": "Bearer sgk_AAAAAAAAAAAAAAAAAAAA",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "expected an sgk_ API key issued by this server"
+      }
+    }
+  ],
+  "example": {
+    "status": 401,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "UNAUTHORIZED",
+        "message": "expected an sgk_ API key issued by this server",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

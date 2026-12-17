@@ -1,0 +1,43 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "413 PAYLOAD_TOO_LARGE",
+  "description": "The body is larger than 64 KiB (65536 bytes). Never a 400 bind error.",
+  "cases": [
+    {
+      "name": "check body one byte over",
+      "request": {
+        "authorization": "$api_key",
+        "body_bytes": 65537
+      },
+      "response": {
+        "status": 413,
+        "code": "PAYLOAD_TOO_LARGE"
+      }
+    },
+    {
+      "name": "log body far over",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body_bytes": 200000
+      },
+      "response": {
+        "status": 413,
+        "code": "PAYLOAD_TOO_LARGE"
+      }
+    }
+  ],
+  "example": {
+    "status": 413,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "PAYLOAD_TOO_LARGE",
+        "message": "the request body is larger than 64 KiB",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

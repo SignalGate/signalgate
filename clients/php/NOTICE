@@ -1,0 +1,13 @@
+SignalGate Open Source
+Copyright 2026 SignalGate
+
+This product includes software developed by SignalGate
+(https://github.com/SignalGate/signalgate), licensed under the Apache
+License, Version 2.0 (see LICENSE).
+
+The SignalGate name and logo are trademarks of SignalGate; the licence
+grants no right to use them (see TRADEMARK.md in the repository).
+
+Where a component ships third-party software (the signalgate binary and
+its container image, the browser collector), the licence and notice texts
+of that software are in the THIRD_PARTY_NOTICES file that ships with it.

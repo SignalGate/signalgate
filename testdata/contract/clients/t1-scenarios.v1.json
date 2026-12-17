@@ -1,0 +1,265 @@
+{
+  "contract": "client-t1",
+  "version": 1,
+  "description": "The scenarios every client runs against a real signalgate serve with ClickHouse as the sink, the same list for each language.",
+  "directives": "setup is made through the admin API before the scenarios: tenant is the POST /admin/v1/tenants body and rules are POST /admin/v1/tenants/{tenant}/rules bodies of manual rules (wait until a check sees them). Each scenario runs on a fresh client of each language built with base_url and api_key: \"$base_url\" is the server's data URL, \"$api_key\" a key of the setup tenant, and any other api_key is sent as it is. The client makes calls calls (default 1) of call (check or log) with the same event and is then closed at once with a 2 s deadline, so the logs are delivered by close() itself. In an event, \"$lang\" is the client's language (go, node, python, java, php or dotnet) and \"$envelope:valid\" an sgo1 envelope sealed when the scenario starts with the deployment's newest key and the setup tenant's collector_id, the same one for every call. A missing timestamp is the client's own now.",
+  "expectations": "expect follows responses.v1.json, for every call of the scenario: check_id \"$uuidv7\" is any UUIDv7, details compare field and issue (and message when given), message_contains names substrings of the server's message, and the counters that follow from expect are read after close(), summed over the calls. stored counts the rows of the scenario's user_id in the checks and events tables once the sink has drained, and envelope_error is the raw code every such row carries (\"\" for none).",
+  "setup": {
+    "tenant": {
+      "id": "t1-clients",
+      "invalid_envelope_action": "dry_run_block"
+    },
+    "rules": [
+      {
+        "method": "login",
+        "predicates": {
+          "ip": {
+            "operator": "mask",
+            "value": "203.0.113.64/28"
+          }
+        },
+        "action": "block",
+        "description": "the block scenario's address range"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "check-allow",
+      "description": "A valid envelope and no matching rule: allow, with a fresh UUIDv7 check_id and no envelope_error.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "check",
+      "event": {
+        "user_id": "t1-$lang-check-allow",
+        "ip": "198.51.100.7",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "result": {
+          "action": "allow",
+          "is_block": false,
+          "check_id": "$uuidv7",
+          "envelope_error": null,
+          "failed_open": false
+        },
+        "warn": "none"
+      },
+      "stored": {
+        "checks": 1,
+        "events": 0,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "check-block",
+      "description": "The setup's manual rule blocks this ip on login: block, is_block true.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "check",
+      "event": {
+        "user_id": "t1-$lang-check-block",
+        "ip": "203.0.113.66",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "result": {
+          "action": "block",
+          "is_block": true,
+          "check_id": "$uuidv7",
+          "envelope_error": null,
+          "failed_open": false
+        },
+        "warn": "none"
+      },
+      "stored": {
+        "checks": 1,
+        "events": 0,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "check-not-sgk",
+      "description": "A bearer that is not an sgk_ key: 401 UNAUTHORIZED naming the expected credential, with the hint.",
+      "base_url": "$base_url",
+      "api_key": "key_of_another_product_0123456789",
+      "call": "check",
+      "event": {
+        "user_id": "t1-$lang-check-not-sgk",
+        "ip": "198.51.100.7",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 401,
+          "code": "UNAUTHORIZED",
+          "message_contains": [
+            "expected an sgk_ API key issued by this server"
+          ],
+          "hint": true,
+          "details": []
+        }
+      },
+      "stored": {
+        "checks": 0,
+        "events": 0,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "check-ip-zone",
+      "description": "An ip with an IPv6 zone: 400 VALIDATION_FAILED with a detail on ip.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "check",
+      "event": {
+        "user_id": "t1-$lang-check-ip-zone",
+        "ip": "fe80::1%eth0",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 400,
+          "code": "VALIDATION_FAILED",
+          "message_contains": [],
+          "hint": false,
+          "details": [
+            {
+              "field": "ip",
+              "issue": "invalid"
+            }
+          ]
+        }
+      },
+      "stored": {
+        "checks": 0,
+        "events": 0,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "check-custom-17-keys",
+      "description": "custom with 17 keys: 400 VALIDATION_FAILED with a detail on custom.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "check",
+      "event": {
+        "user_id": "t1-$lang-check-custom-17-keys",
+        "ip": "198.51.100.7",
+        "method": "login",
+        "envelope": "$envelope:valid",
+        "custom": {
+          "k01": 1,
+          "k02": 2,
+          "k03": 3,
+          "k04": 4,
+          "k05": 5,
+          "k06": 6,
+          "k07": 7,
+          "k08": 8,
+          "k09": 9,
+          "k10": 10,
+          "k11": 11,
+          "k12": 12,
+          "k13": 13,
+          "k14": 14,
+          "k15": 15,
+          "k16": 16,
+          "k17": 17
+        }
+      },
+      "expect": {
+        "raises": {
+          "class": "ServerError",
+          "status": 400,
+          "code": "VALIDATION_FAILED",
+          "message_contains": [],
+          "hint": false,
+          "details": [
+            {
+              "field": "custom",
+              "issue": "out_of_range"
+            }
+          ]
+        }
+      },
+      "stored": {
+        "checks": 0,
+        "events": 0,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "log-valid",
+      "description": "A valid log: sent once the client is closed, and stored.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "log",
+      "event": {
+        "user_id": "t1-$lang-log-valid",
+        "ip": "198.51.100.7",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "log": "sent",
+        "warn": "none"
+      },
+      "stored": {
+        "checks": 0,
+        "events": 1,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "log-replayed",
+      "description": "The same envelope logged twice: both sends answered 202, one row stored (the second is a replay).",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "log",
+      "calls": 2,
+      "event": {
+        "user_id": "t1-$lang-log-replayed",
+        "ip": "198.51.100.7",
+        "method": "login",
+        "envelope": "$envelope:valid"
+      },
+      "expect": {
+        "log": "sent",
+        "warn": "none"
+      },
+      "stored": {
+        "checks": 0,
+        "events": 1,
+        "envelope_error": ""
+      }
+    },
+    {
+      "name": "log-no-envelope",
+      "description": "A log without an envelope is sent and stored with ENVELOPE_MISSING, its own cohort for the miners.",
+      "base_url": "$base_url",
+      "api_key": "$api_key",
+      "call": "log",
+      "event": {
+        "user_id": "t1-$lang-log-no-envelope",
+        "ip": "198.51.100.7",
+        "method": "login"
+      },
+      "expect": {
+        "log": "sent",
+        "warn": "none"
+      },
+      "stored": {
+        "checks": 0,
+        "events": 1,
+        "envelope_error": "ENVELOPE_MISSING"
+      }
+    }
+  ]
+}

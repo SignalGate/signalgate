@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The client's suite: xunit.v3 on the Microsoft Testing Platform, a test
+       application of its own (dotnet test runs it; it writes the JUnit
+       report the repository's skip budget reads). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>SignalGate.Oss.Tests</AssemblyName>
+    <RootNamespace>SignalGate.Oss.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/SignalGate.Oss/SignalGate.Oss.csproj" />
+    <!-- The child process some tests start (its own process, for what a
+         process holds once: the default proxy, the exit). -->
+    <ProjectReference Include="../SignalGate.Oss.Child/SignalGate.Oss.Child.csproj" />
+  </ItemGroup>
+
+</Project>

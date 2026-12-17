@@ -1,0 +1,21 @@
+{
+  "//": "The compile-only check of examples/node (make check-examples): the Node client's sources stand in for the package, and tsc and @types/node come from clients/node/node_modules, so nothing is installed under examples/.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "strict": true,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "typeRoots": ["../../clients/node/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@signalgate/oss-node": ["../../clients/node/src/index.ts"]
+    }
+  },
+  "files": ["../node/server.mjs"]
+}

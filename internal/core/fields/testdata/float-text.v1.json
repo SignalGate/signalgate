@@ -1,0 +1,317 @@
+{
+  "contract": "float-text",
+  "version": 1,
+  "description": "The text ClickHouse's toString gives for a value stored in a Float32 and in a Float64 column, which is the text the engine compares for a float field (internal/core/fields FormatFloat32 and FormatFloat64, used by Event.FieldValue) and the text the miners read. value is the number as text, read with strconv.ParseFloat (correctly rounded; inf, -inf and nan included); float32 is the text after the value is rounded to the nearest float32, as the event sink writes a Float32 column. internal/core/fields checks the two functions against every case, and internal/sink checks every case and seeded random values against a real ClickHouse server.",
+  "cases": [
+    {
+      "value": "0.123456789",
+      "float32": "0.12345679",
+      "float64": "0.123456789",
+      "note": "a Float32 column keeps about 7 significant digits"
+    },
+    {
+      "value": "1e6",
+      "float32": "1000000",
+      "float64": "1000000",
+      "note": "no exponent from 1e6 up (Go's %g writes 1e+06)"
+    },
+    {
+      "value": "2e-05",
+      "float32": "0.00002",
+      "float64": "0.00002",
+      "note": "no exponent down to 1e-6 (Go's %g writes 2e-05)"
+    },
+    {
+      "value": "0.0001",
+      "float32": "0.0001",
+      "float64": "0.0001"
+    },
+    {
+      "value": "0.00001",
+      "float32": "0.00001",
+      "float64": "0.00001"
+    },
+    {
+      "value": "0.000001",
+      "float32": "0.000001",
+      "float64": "0.000001",
+      "note": "the smallest exponent written without one"
+    },
+    {
+      "value": "1e-7",
+      "float32": "1e-7",
+      "float64": "1e-7",
+      "note": "the first exponent form below 1"
+    },
+    {
+      "value": "1.5e-7",
+      "float32": "1.5e-7",
+      "float64": "1.5e-7"
+    },
+    {
+      "value": "1.234e-6",
+      "float32": "0.000001234",
+      "float64": "0.000001234"
+    },
+    {
+      "value": "9.99e-7",
+      "float32": "9.99e-7",
+      "float64": "9.99e-7"
+    },
+    {
+      "value": "-0.000001",
+      "float32": "-0.000001",
+      "float64": "-0.000001"
+    },
+    {
+      "value": "-2e-05",
+      "float32": "-0.00002",
+      "float64": "-0.00002"
+    },
+    {
+      "value": "1e20",
+      "float32": "100000000000000000000",
+      "float64": "100000000000000000000",
+      "note": "the largest exponent written without one"
+    },
+    {
+      "value": "1.5e20",
+      "float32": "150000000000000000000",
+      "float64": "150000000000000000000"
+    },
+    {
+      "value": "1.2345678901234567e20",
+      "float32": "123456790000000000000",
+      "float64": "123456789012345670000"
+    },
+    {
+      "value": "1e21",
+      "float32": "1e21",
+      "float64": "1e21",
+      "note": "the first exponent form above 1, no plus sign"
+    },
+    {
+      "value": "1.5e21",
+      "float32": "1.5e21",
+      "float64": "1.5e21"
+    },
+    {
+      "value": "-1e21",
+      "float32": "-1e21",
+      "float64": "-1e21"
+    },
+    {
+      "value": "9.999999999999999e20",
+      "float32": "1e21",
+      "float64": "999999999999999900000",
+      "note": "rounding to float32 crosses into the exponent form"
+    },
+    {
+      "value": "123456789",
+      "float32": "123456790",
+      "float64": "123456789",
+      "note": "a Float32 integer is printed by its shortest digits, not exactly"
+    },
+    {
+      "value": "16777217",
+      "float32": "16777216",
+      "float64": "16777217",
+      "note": "2^24 + 1 rounds to even in a Float32 column"
+    },
+    {
+      "value": "2147483648",
+      "float32": "2147483600",
+      "float64": "2147483648"
+    },
+    {
+      "value": "123456789012",
+      "float32": "123456790000",
+      "float64": "123456789012"
+    },
+    {
+      "value": "1.5e10",
+      "float32": "15000000000",
+      "float64": "15000000000"
+    },
+    {
+      "value": "1e15",
+      "float32": "1000000000000000",
+      "float64": "1000000000000000"
+    },
+    {
+      "value": "1e17",
+      "float32": "100000000000000000",
+      "float64": "100000000000000000"
+    },
+    {
+      "value": "9007199254740993",
+      "float32": "9007199000000000",
+      "float64": "9007199254740992",
+      "note": "2^53 + 1 is not a float64"
+    },
+    {
+      "value": "4611686018427387904",
+      "float32": "4611686000000000000",
+      "float64": "4611686018427388000",
+      "note": "an exact integer is printed by its shortest digits"
+    },
+    {
+      "value": "18446744073709551616",
+      "float32": "18446744000000000000",
+      "float64": "18446744073709552000"
+    },
+    {
+      "value": "0",
+      "float32": "0",
+      "float64": "0"
+    },
+    {
+      "value": "-0",
+      "float32": "-0",
+      "float64": "-0",
+      "note": "negative zero keeps its sign"
+    },
+    {
+      "value": "8",
+      "float32": "8",
+      "float64": "8"
+    },
+    {
+      "value": "0.25",
+      "float32": "0.25",
+      "float64": "0.25"
+    },
+    {
+      "value": "0.1",
+      "float32": "0.1",
+      "float64": "0.1"
+    },
+    {
+      "value": "0.57",
+      "float32": "0.57",
+      "float64": "0.57"
+    },
+    {
+      "value": "1.45",
+      "float32": "1.45",
+      "float64": "1.45"
+    },
+    {
+      "value": "0.35",
+      "float32": "0.35",
+      "float64": "0.35"
+    },
+    {
+      "value": "-1.5",
+      "float32": "-1.5",
+      "float64": "-1.5"
+    },
+    {
+      "value": "1.0000001",
+      "float32": "1.0000001",
+      "float64": "1.0000001"
+    },
+    {
+      "value": "0.30000000000000004",
+      "float32": "0.3",
+      "float64": "0.30000000000000004"
+    },
+    {
+      "value": "1234567.125",
+      "float32": "1234567.1",
+      "float64": "1234567.125"
+    },
+    {
+      "value": "12345678.9",
+      "float32": "12345679",
+      "float64": "12345678.9"
+    },
+    {
+      "value": "0.000123456789",
+      "float32": "0.00012345679",
+      "float64": "0.000123456789"
+    },
+    {
+      "value": "0.0029024943310657597",
+      "float32": "0.0029024943",
+      "float64": "0.0029024943310657597"
+    },
+    {
+      "value": "0.005333333333333333",
+      "float32": "0.0053333333",
+      "float64": "0.005333333333333333"
+    },
+    {
+      "value": "124.04347527516074",
+      "float32": "124.04347",
+      "float64": "124.04347527516074"
+    },
+    {
+      "value": "3.4028234663852886e38",
+      "float32": "3.4028235e38",
+      "float64": "3.4028234663852886e38",
+      "note": "the largest float32"
+    },
+    {
+      "value": "1e39",
+      "float32": "inf",
+      "float64": "1e39",
+      "note": "beyond the float32 range"
+    },
+    {
+      "value": "1.401298464324817e-45",
+      "float32": "1e-45",
+      "float64": "1.401298464324817e-45",
+      "note": "the smallest float32 subnormal"
+    },
+    {
+      "value": "1e-300",
+      "float32": "0",
+      "float64": "1e-300",
+      "note": "below the float32 range"
+    },
+    {
+      "value": "-1e-300",
+      "float32": "-0",
+      "float64": "-1e-300"
+    },
+    {
+      "value": "2.2250738585072014e-308",
+      "float32": "0",
+      "float64": "2.2250738585072014e-308",
+      "note": "the smallest normal float64"
+    },
+    {
+      "value": "5e-324",
+      "float32": "0",
+      "float64": "5e-324",
+      "note": "the smallest float64 subnormal"
+    },
+    {
+      "value": "1e300",
+      "float32": "inf",
+      "float64": "1e300"
+    },
+    {
+      "value": "1.7976931348623157e308",
+      "float32": "inf",
+      "float64": "1.7976931348623157e308",
+      "note": "the largest float64"
+    },
+    {
+      "value": "inf",
+      "float32": "inf",
+      "float64": "inf"
+    },
+    {
+      "value": "-inf",
+      "float32": "-inf",
+      "float64": "-inf"
+    },
+    {
+      "value": "nan",
+      "float32": "nan",
+      "float64": "nan"
+    }
+  ]
+}

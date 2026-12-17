@@ -1,0 +1,22 @@
+<Project>
+  <!-- The settings every project of the .NET client shares. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- No Source Link and no source-control query: the build reads no git
+         remote, and the version is the one Version and Constants declare. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Restore reads no vulnerability feed. No CI job checks NuGet
+         advisories yet (the vuln job covers Go, npm and pip); adding one
+         is left to the maintainers. -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

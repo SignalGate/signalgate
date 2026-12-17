@@ -1,0 +1,51 @@
+# Security updates only: every ecosystem of the repository is listed, and
+# open-pull-requests-limit 0 keeps Dependabot from opening version-update
+# pull requests, so only its security updates (enabled in the repository
+# settings) open one.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: gomod
+    directory: /clients/go
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: /clients/node
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: /collector/browser
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: pip
+    directory: /clients/python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: maven
+    directory: /clients/java
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: composer
+    directory: /clients/php
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: nuget
+    directory: /clients/dotnet
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0

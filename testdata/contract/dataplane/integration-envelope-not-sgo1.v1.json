@@ -1,0 +1,82 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "integration errors",
+  "row": "an envelope that is not the sgo1 string",
+  "description": "A JSON object or another script's string where the collector's sgo1 string belongs: a verdict with ENVELOPE_FORMAT_UNSUPPORTED (\"the envelope must be the sgo1 string produced by @signalgate/oss-browser\").",
+  "cases": [
+    {
+      "name": "a JSON object",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": {
+            "token": "from another script",
+            "v": 2
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_FORMAT_UNSUPPORTED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    },
+    {
+      "name": "a number",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": 12345
+        }
+      },
+      "response": {
+        "status": 202,
+        "raw": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    },
+    {
+      "name": "the tag in upper case",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "SGO1.AAAA"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_FORMAT_UNSUPPORTED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    }
+  ],
+  "example": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "data": {
+        "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+        "action": "dry_run_block",
+        "processing_time_us": 1840,
+        "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    }
+  }
+}

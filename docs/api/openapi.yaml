@@ -1,0 +1,3638 @@
+openapi: 3.1.0
+info:
+  title: SignalGate Open Source
+  summary: The data plane and the admin plane of signalgate serve.
+  description: |
+    signalgate serve answers on two listeners, documented here together.
+
+    The data listener (SIGNALGATE_ADDR, default :8080) serves /v1, the
+    collector script and the health routes. Your backend calls /v1/check
+    and /v1/log with an sgk_ API key and forwards the browser's sgo1
+    envelope unparsed; pages load the collector from /v1/collector. A 4xx
+    always means the caller sent something wrong: a missing, broken,
+    foreign or replayed envelope is answered with a verdict (200) whose
+    envelope_error names the problem, never with a 4xx. Every /v0 path
+    answers 404 API_VERSION_UNSUPPORTED, and the data listener never serves
+    /admin (404 NOT_FOUND there).
+
+    The admin listener (SIGNALGATE_ADMIN_ADDR, default 127.0.0.1:8081)
+    serves /admin/v1 with the deployment's sga_ admin token: tenants, their
+    API keys and collector config, flows and their previews, rules,
+    explain, evaluate and export, plus the keyring, the field table and the
+    process status. Its rules: the tenant comes from the path only; bodies
+    are strict JSON (a member a route does not take is 400 VALIDATION_FAILED
+    with issue unknown_field) of at most 1 MiB; a create answers 201, a read
+    or an update 200, a delete 204 with no body; errors are never
+    sanitised; a list answers one page of {items, next_cursor}, oldest
+    first (by created_at, then id; flows by created_at, then name), and
+    ?cursor=<next_cursor> reads the next page. `signalgate admin` is a thin
+    client for these routes (`signalgate admin --help` lists its commands).
+
+    Every answer of both listeners carries X-Request-Id: the caller's value
+    when it is 1 to 64 characters of [A-Za-z0-9._-], else a fresh one, also
+    in every error body.
+
+    A handler that panics is answered 500 INTERNAL_ERROR, with the error
+    body, on any route of either listener. That answer is a server fault,
+    not part of a route's contract: the operations do not list it.
+
+    The description of every operation outside /v0 ends with a curl
+    example. The examples use the default listen addresses and a tenant
+    acme (the tenant that `docker compose up` creates is default).
+    SIGNALGATE_API_KEY holds one of the tenant's sgk_ API keys and
+    SIGNALGATE_ADMIN_TOKEN the deployment's sga_ admin token. A request
+    with a body must send Content-Type: application/json: `curl -d` alone
+    sends a form type, which is 415 UNSUPPORTED_MEDIA_TYPE.
+
+    info.version is the version of the /v1 contract this document
+    describes, not the release version of signalgate: `make set-version`
+    does not change it.
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://localhost:8080
+    description: the data listener of a local signalgate serve
+tags:
+  - name: data-plane
+    description: verdicts and event intake for an integrator's backend
+  - name: collector
+    description: the browser collector script
+  - name: health
+    description: liveness and readiness
+  - name: tenants
+    description: the tenants of the deployment (admin plane)
+  - name: api-keys
+    description: a tenant's sgk_ API keys (admin plane)
+  - name: integration
+    description: a tenant's collector config and script tag (admin plane)
+  - name: flows
+    description: a tenant's mining flows and their previews (admin plane)
+  - name: rules
+    description: a tenant's rules, mined and manual (admin plane)
+  - name: verdicts
+    description: explain a stored check, evaluate plaintext fields (admin plane)
+  - name: export
+    description: a tenant's settings, flows and manual rules as one document (admin plane)
+  - name: deployment
+    description: the keyring, the field table and the process status (admin plane)
+paths:
+  /v1/check:
+    post:
+      tags: [data-plane]
+      operationId: check
+      summary: A verdict for one request.
+      description: |
+        Opens the envelope for the API key's tenant and evaluates the rules
+        of its tenant:method partition. A missing envelope, or one that does
+        not open, gives the tenant's invalid_envelope_action, and
+        envelope_error names the problem. Only the rules whose every
+        predicate names a request field (ip, method, tenant_id, user_id)
+        still apply then, and they can make that verdict stricter, never
+        laxer. Only block blocks; dry_run_block is a shadow verdict to treat
+        as allow. The check row is stored under check_id; the answer never
+        lists the matched rules (explain does).
+
+        Call it before the step you protect (a signup, an OTP send), with
+        the envelope the page's collector returned. ENVELOPE holds that
+        string: sgo1. followed by unpadded base64url. `signalgate seal
+        --config sgc1_…` prints a test one.
+        An envelope opens once: send a fresh one with every call. The
+        timestamp must be within 10 minutes of the server's clock, so the
+        example sends the current time.
+
+        ```sh
+        curl http://localhost:8080/v1/check \
+          -H "Authorization: Bearer $SIGNALGATE_API_KEY" \
+          -H "Content-Type: application/json" \
+          -d '{"user_id":"user-1","ip":"192.0.2.4","method":"signup","timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","envelope":"'"$ENVELOPE"'"}'
+        # {"ok":true,"data":{"check_id":"…","action":"allow","processing_time_us":…}}
+        ```
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataPlaneRequest'
+      responses:
+        '200':
+          description: The verdict.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/TimestampOutOfWindow'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/log:
+    post:
+      tags: [data-plane]
+      operationId: log
+      summary: Record one event for mining.
+      description: |
+        Runs the same checks and envelope opening as /v1/check, evaluates
+        nothing and answers 202. The event is stored in the events table
+        the worker mines, with envelope_error and no fingerprint fields when
+        the envelope was missing or did not open; an envelope the replay
+        guard refuses (already used, too old, too far ahead) is answered
+        202 but not stored.
+
+        Log the step itself (signup) and the success that follows it
+        (signup_verified), each with an envelope of its own: a flow loads
+        the events of both methods and compares, for each fingerprint
+        cluster, how many of its events are successes.
+
+        ```sh
+        curl http://localhost:8080/v1/log \
+          -H "Authorization: Bearer $SIGNALGATE_API_KEY" \
+          -H "Content-Type: application/json" \
+          -d '{"user_id":"user-1","ip":"192.0.2.4","method":"signup_verified","timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","envelope":"'"$ENVELOPE"'"}'
+        # {"ok":true}
+        ```
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataPlaneRequest'
+      responses:
+        '202':
+          description: Accepted.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/TimestampOutOfWindow'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/collector/{file}:
+    get:
+      tags: [collector]
+      operationId: collectorVersioned
+      summary: The versioned collector script, for SRI-pinned script tags.
+      description: |
+        The IIFE build (global SignalGateOSS). The server serves its own
+        release version, every earlier patch or pre-release of its own
+        X.Y (with its own bytes, so a tag pinned to other bytes is refused
+        by the browser's SRI check), and the previous minor's build it
+        carries. Any other version is 404. A binary without a release
+        version (`make build` without VERSION gives dev) serves no
+        versioned build of its own: use /v1/collector.js while developing.
+        GET …/collector-config on the admin plane prints the tag with its
+        integrity hash. Put the server's own version in the file name;
+        `signalgate version` prints it (an image from `make image` is
+        0.1.0-dev, so it serves 0.1.0-dev.js). The second command below
+        prints the base64 SHA-384 of the bytes served, which is the tag's
+        integrity value after sha384-.
+
+        ```sh
+        curl -sS -o collector.js http://localhost:8080/v1/collector/0.1.0.js
+        openssl dgst -sha384 -binary collector.js | openssl base64 -A
+        ```
+      parameters:
+        - name: file
+          in: path
+          required: true
+          description: |
+            The release version followed by .js, such as 0.1.0.js. Any
+            other segment is 404 NOT_FOUND, or 503 COLLECTOR_NOT_BUILT
+            while the binary embeds no collector.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The script; cacheable for a year from any origin.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: public, max-age=31536000, immutable
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: '*'
+            Cross-Origin-Resource-Policy:
+              schema:
+                type: string
+                const: cross-origin
+          content:
+            text/javascript: {}
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/CollectorNotBuilt'
+  /v1/collector.js:
+    get:
+      tags: [collector]
+      operationId: collectorLatest
+      summary: The current collector script, for development and curl.
+      description: |
+        The current IIFE build, the one the server's own versioned URL
+        serves, at a URL that does not change between releases. It is
+        never offered with SRI: a page in production loads the versioned
+        URL that collector-config's script_tag names. Cache-Control is no-cache, so a browser asks
+        again on every load; the ETag is the build's SRI hash in quotes,
+        and a request whose If-None-Match holds it gets 304 with no body.
+        GET /admin/v1/status counts these requests under the label latest
+        (collector.requests_24h). A binary without a collector build
+        answers 503 COLLECTOR_NOT_BUILT.
+
+        ```sh
+        curl -sS -D - -o collector.js http://localhost:8080/v1/collector.js
+        # HTTP/1.1 200 OK, with Cache-Control: no-cache and ETag: "sha384-…"
+        ```
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The script.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-cache
+            ETag:
+              description: The build's SRI hash, quoted.
+              schema:
+                type: string
+                pattern: '^"sha384-[A-Za-z0-9+/]+=*"$'
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: '*'
+          content:
+            text/javascript: {}
+        '304':
+          description: The If-None-Match ETag is the current build's.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '503':
+          $ref: '#/components/responses/CollectorNotBuilt'
+  /healthz:
+    get:
+      tags: [health]
+      operationId: healthz
+      summary: Liveness; no key needed.
+      description: |
+        200 while the process serves HTTP. It checks no dependency (use
+        /readyz for that) and is never cached (Cache-Control: no-store).
+
+        ```sh
+        curl http://localhost:8080/healthz
+        # {"status":"ok"}
+        ```
+      responses:
+        '200':
+          description: The process serves HTTP.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    const: ok
+  /readyz:
+    get:
+      tags: [health]
+      operationId: readyz
+      summary: Readiness; no key needed.
+      description: |
+        503 while Postgres does not answer at the schema version the build
+        expects, and until the first full rule sync has succeeded; a failed
+        first sync is retried at every periodic reload (every 60s).
+        "degraded" while Valkey does not answer a ping or the replay guard
+        fails open: still ready, so a proxy keeps the server.
+        The checks behind one answer are bounded to 2 s, and the answer is
+        never cached (Cache-Control: no-store). The server's compose
+        healthcheck, `signalgate healthcheck`, calls this route.
+
+        ```sh
+        curl http://localhost:8080/readyz
+        # {"status":"ok"}
+        ```
+      responses:
+        '200':
+          description: Ready.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    enum: [ok, degraded]
+        '503':
+          description: Not ready.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    const: not_ready
+  /v0/{path}:
+    description: |
+      Every path under /v0, at any depth (OpenAPI templates match one
+      segment; the server answers all of them), with any method: a client
+      built for another API.
+    parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [data-plane]
+      operationId: v0Get
+      summary: GET on any /v0 path; that API is not served.
+      responses:
+        '404':
+          $ref: '#/components/responses/APIVersionUnsupported'
+    post:
+      tags: [data-plane]
+      operationId: v0Post
+      summary: POST on any /v0 path; that API is not served.
+      responses:
+        '404':
+          $ref: '#/components/responses/APIVersionUnsupported'
+    put:
+      tags: [data-plane]
+      operationId: v0Put
+      summary: PUT on any /v0 path; that API is not served.
+      responses:
+        '404':
+          $ref: '#/components/responses/APIVersionUnsupported'
+    patch:
+      tags: [data-plane]
+      operationId: v0Patch
+      summary: PATCH on any /v0 path; that API is not served.
+      responses:
+        '404':
+          $ref: '#/components/responses/APIVersionUnsupported'
+    delete:
+      tags: [data-plane]
+      operationId: v0Delete
+      summary: DELETE on any /v0 path; that API is not served.
+      responses:
+        '404':
+          $ref: '#/components/responses/APIVersionUnsupported'
+
+  /admin/v1/tenants:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    get:
+      tags: [tenants]
+      operationId: listTenants
+      summary: One page of the live tenants.
+      description: |
+        Deleted tenants are not listed. Follow next_cursor for the next
+        page; it is null on the last one.
+
+        ```sh
+        curl "http://127.0.0.1:8081/admin/v1/tenants?limit=100" \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of tenants.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantPageAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    post:
+      tags: [tenants]
+      operationId: createTenant
+      summary: Create a tenant and its collector id.
+      description: |
+        The name defaults to the id and invalid_envelope_action to
+        dry_run_block. A tenant id that exists, or existed and was deleted,
+        is 409 CONFLICT: tenant ids and collector ids are never handed out
+        again. The tenant has no API key yet: create one next.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"id":"acme","name":"Acme"}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantCreate'
+      responses:
+        '201':
+          description: The new tenant.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '409':
+          $ref: '#/components/responses/AdminConflict'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    get:
+      tags: [tenants]
+      operationId: getTenant
+      summary: One live tenant.
+      description: |
+        The tenant's name, collector_id, invalid_envelope_action and
+        creation time. An unknown or deleted tenant is 404 NOT_FOUND.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The tenant.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    patch:
+      tags: [tenants]
+      operationId: updateTenant
+      summary: Change a tenant's name or invalid_envelope_action.
+      description: |
+        At least one member; null is no value of either, and an empty name
+        means the id. With invalid_envelope_action block, every check
+        without a valid envelope is blocked: keep the default dry_run_block
+        until GET /admin/v1/status (or `signalgate doctor`) shows a low
+        invalid-envelope share for the tenant's real traffic. The server
+        that answers applies the change from its next check; other servers
+        when its api_keys_changed message reaches them, within 30 s at the
+        latest.
+
+        ```sh
+        curl -X PATCH http://127.0.0.1:8081/admin/v1/tenants/acme \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"invalid_envelope_action":"block"}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantPatch'
+      responses:
+        '200':
+          description: The changed tenant.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    delete:
+      tags: [tenants]
+      operationId: deleteTenant
+      summary: Delete a tenant, its keys, flows and rules.
+      description: |
+        One transaction marks the tenant deleted, revokes its API keys,
+        removes its flows and their previews and soft-deletes its rules;
+        then every server refuses its keys and reloads its rules, and the
+        worker stops the flows. The server that answers refuses the keys
+        from its next request; other servers when its api_keys_changed
+        message reaches them, within 30 s at the latest.
+        The id and the collector id are never handed out again. The
+        tenant's events and checks stay in ClickHouse until the tables'
+        TTL drops them (CH_RETENTION_DAYS, 30 days by default).
+
+        ```sh
+        curl -X DELETE -w '%{http_code}\n' http://127.0.0.1:8081/admin/v1/tenants/acme \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        # 204
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/api-keys:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    post:
+      tags: [api-keys]
+      operationId: createAPIKey
+      summary: Issue an sgk_ API key, shown this once.
+      description: |
+        Only the key's SHA-256 hash and its first 12 characters are stored,
+        so the raw key in data.key cannot be read again: put it in your
+        backend's secrets. From expires_at on, the data plane refuses the
+        key like a revoked one.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/api-keys \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"name":"backend"}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/APIKeyCreate'
+      responses:
+        '201':
+          description: The new key, with the raw value in key.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAPIKeyAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    get:
+      tags: [api-keys]
+      operationId: listAPIKeys
+      summary: One page of the tenant's API keys, revoked ones included.
+      description: |
+        Each key with its id (for the revoke), name, prefix (its first 12
+        characters, to recognise it), status and times. The raw key and
+        its hash are never shown.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/api-keys \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of keys; never a raw key or its hash.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIKeyPageAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/api-keys/{id}:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/APIKeyID'
+    delete:
+      tags: [api-keys]
+      operationId: revokeAPIKey
+      summary: Revoke an API key.
+      description: |
+        The server that answers refuses the key from its next request on,
+        and every other server once the api_keys_changed message reaches
+        it, within 30 s at the latest (a server that cannot read Postgres keeps
+        a key it read in the last 5 minutes until it can). An unknown id,
+        another tenant's key and a key already revoked are the same 404.
+        A tenant's last key may be revoked. KEY_ID is the key's id, as GET
+        …/api-keys lists it, not the key itself.
+
+        ```sh
+        curl -X DELETE -w '%{http_code}\n' http://127.0.0.1:8081/admin/v1/tenants/acme/api-keys/$KEY_ID \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        # 204
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '204':
+          description: Revoked.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/collector-config:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    get:
+      tags: [integration]
+      operationId: getCollectorConfig
+      summary: The tenant's sgc1_ collector config and script tag.
+      description: |
+        The public config names the newest key of the keyring; pass it to
+        createCollector. script_tag loads this release's versioned collector
+        from SIGNALGATE_PUBLIC_URL pinned by its SRI hash. A binary without
+        a collector build, or without a release version, answers a warning
+        instead of the tag. After an upgrade that changed the collector,
+        copy the tag again. The config and the tag hold only public values:
+        they go into your pages. The answer uses the running server's
+        SIGNALGATE_PUBLIC_URL and newest key, so ask again after you change
+        either (credentials.json keeps what bootstrap init wrote on the
+        first run).
+        script_tag is an element such as
+        `<script src="http://localhost:8080/v1/collector/0.1.0.js" integrity="sha384-…" crossorigin="anonymous"></script>`;
+        in the raw JSON its angle brackets are Unicode escapes, which a JSON
+        parser reads back as < and >.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/collector-config \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The config, and the script tag or a warning.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectorConfigAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/flows:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    post:
+      tags: [flows]
+      operationId: createFlow
+      summary: Create a flow.
+      description: |
+        The minimal body is {"name", "method", "target_method"}; every other
+        spec field takes its default, so a new flow is enabled and in shadow
+        (action dry_run_block). The spec fields may also be sent nested,
+        {"name", "enabled"?, "spec": {…}}, the form an export carries. A
+        spec that fails validation is 400 VALIDATION_FAILED, or
+        FIELD_NOT_MINABLE when an included field may not be mined, with one
+        detail per issue; a name the tenant uses already is 409 CONFLICT.
+        The worker learns of the flow at once and runs it on its next tick.
+        To take the flow live, PATCH it with {"action":"block"}.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/flows \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"name":"signup","method":"signup","target_method":"signup_verified"}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlowWrite'
+      responses:
+        '201':
+          description: The new flow, every spec field filled in.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowAnswer'
+        '400':
+          $ref: '#/components/responses/AdminFlowSpecInvalid'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '409':
+          $ref: '#/components/responses/AdminConflict'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    get:
+      tags: [flows]
+      operationId: listFlows
+      summary: One page of the tenant's flows, in (created_at, name) order.
+      description: |
+        Each flow with its full spec, whether it is enabled, and the
+        outcome of its last run (as GET on one flow shows it).
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/flows \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of flows.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowPageAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/flows/{name}:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/FlowName'
+    get:
+      tags: [flows]
+      operationId: getFlow
+      summary: One flow with the outcome of its last run.
+      description: |
+        The spec with every field filled in, enabled, and the last run:
+        last_run_at, last_run_status (ok, zero_rules, timeout, error,
+        guard_tripped or invalid), last_error (the reason, empty when there
+        is none) and last_run_metrics (what the run loaded, mined and would
+        block). They are absent before the first run. Only ok, zero_rules
+        and guard_tripped write last_run_metrics; after error, timeout or
+        invalid it still holds an earlier run's, so compare its computed_at
+        with last_run_at. 404 NOT_FOUND when the tenant has no flow of
+        that name.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The flow.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    put:
+      tags: [flows]
+      operationId: replaceFlow
+      summary: Replace a flow's spec.
+      description: |
+        A full replace through the same defaults and validation as a create:
+        every spec field the body leaves out goes back to its default.
+        enabled is required; name and the nested form's spec.name, when
+        present, must be the path's (another is 400 VALIDATION_FAILED with
+        issue immutable on that member). method is fixed at create: another
+        one is 400 VALIDATION_FAILED with issue immutable on method. A
+        changed action applies to the flow's live mined rules at once, as
+        PATCH does: a switch to block while the last run tripped the
+        blast-radius guard is 409 GUARD_TRIPPED unless ?force=true. Every
+        other field reaches the rules at the next run. action is a spec
+        field too: a body without it sets dry_run_block and so takes a live
+        flow back to shadow mode at once. The example keeps a live flow live
+        by sending action block. To change only enabled or action, use
+        PATCH.
+
+        ```sh
+        curl -X PUT http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"enabled":true,"method":"signup","target_method":"signup_verified","schedule":"1h","action":"block"}'
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/Force'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlowWrite'
+      responses:
+        '200':
+          description: The replaced flow.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowAnswer'
+        '400':
+          $ref: '#/components/responses/AdminFlowSpecInvalid'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '409':
+          $ref: '#/components/responses/AdminGuardTripped'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    patch:
+      tags: [flows]
+      operationId: updateFlow
+      summary: Pause or resume a flow, or switch its action.
+      description: |
+        enabled false pauses the flow (the worker then soft-deletes its
+        mined rules); true resumes it. action (block or dry_run_block)
+        takes effect at once on the flow's live mined rules, and a run in
+        flight cannot write the old action back. block while the last run
+        tripped the blast-radius guard is 409 GUARD_TRIPPED unless
+        ?force=true; a rollback to dry_run_block is always allowed.
+
+        ```sh
+        curl -X PATCH http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"action":"block"}'
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - $ref: '#/components/parameters/Force'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlowPatch'
+      responses:
+        '200':
+          description: The changed flow.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '409':
+          $ref: '#/components/responses/AdminGuardTripped'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    delete:
+      tags: [flows]
+      operationId: deleteFlow
+      summary: Delete a flow, its preview and its mined rules.
+      description: |
+        One transaction soft-deletes the flow's mined rules and removes the
+        flow and its preview, so an enabled flow may be deleted without the
+        worker. Then every server reloads its rules and the worker stops
+        the flow. To stop a flow and keep its spec, pause it instead
+        (PATCH {"enabled":false}).
+
+        ```sh
+        curl -X DELETE -w '%{http_code}\n' http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        # 204
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/flows/{name}/preview:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/FlowName'
+    post:
+      tags: [flows]
+      operationId: requestPreview
+      summary: Ask the worker for one mining pass of the flow.
+      description: |
+        Enabled or paused, with an optional partial spec override such as
+        {"override": {"conversion_threshold": 0.01}} (the body may be empty).
+        The stored spec with the override applied must pass validation;
+        name, tenant_id and method cannot be overridden. The request
+        replaces the flow's previous preview (a pass of it still running is
+        discarded). A preview never writes rules or changes the flow's last
+        run; GET on the same path reads the outcome. Previews share the
+        worker's mining slots (MAX_CONCURRENT_MINES) with the scheduled
+        runs.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup/preview \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"override":{"conversion_threshold":0.01}}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+      responses:
+        '201':
+          description: The pending preview.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewAnswer'
+        '400':
+          $ref: '#/components/responses/AdminFlowSpecInvalid'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    get:
+      tags: [flows]
+      operationId: getPreview
+      summary: The flow's latest preview, pending or with its outcome.
+      description: |
+        status is pending until the worker has run the pass; poll until it
+        changes (`signalgate admin flows preview NAME --wait` polls for
+        you). ok, zero_rules and guard_tripped carry result: the run
+        metrics, the guard's verdict and up to 50 candidate rules with
+        their support and conversion. timeout, error and invalid carry
+        error instead. spec is the spec the pass ran with, override
+        applied. 404 NOT_FOUND when the tenant has no such flow, or the
+        flow no preview.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/flows/signup/preview \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The preview.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/rules:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    get:
+      tags: [rules]
+      operationId: listRules
+      summary: One page of the tenant's live rules, mined and manual.
+      description: |
+        Soft-deleted rules are not listed. The query narrows the list:
+        type (auto for mined rules, manual for yours), flow (the rules a
+        flow mined), method, and active (true: enabled and not expired).
+        The list reads Postgres; the rules the server evaluates now are
+        counted per tenant:method in GET /admin/v1/status.
+
+        ```sh
+        curl "http://127.0.0.1:8081/admin/v1/tenants/acme/rules?type=auto&flow=signup&active=true" \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [auto, manual]
+        - name: flow
+          in: query
+          required: false
+          description: The flow that mined the rules.
+          schema:
+            $ref: '#/components/schemas/FlowName'
+        - name: method
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Method'
+        - name: active
+          in: query
+          required: false
+          description: Enabled and not expired (true), or not (false).
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of rules.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePageAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    post:
+      tags: [rules]
+      operationId: createRule
+      summary: Create a manual rule, enabled.
+      description: |
+        A predicate in another shape, on a field that is neither in the
+        field table nor a request field, or one that does not compile (a
+        regex that is not RE2, a threshold that is not a number) is 400
+        INVALID_PREDICATE when only predicates are wrong, else 400
+        VALIDATION_FAILED listing every problem. ip values are stored in
+        canonical form and a mask as its masked prefix. Every server reloads
+        the tenant:method partition at once. A rule may name any method,
+        including one that no flow mines.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/rules \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"method":"login","predicates":{"ip":{"operator":"mask","value":"192.0.2.0/24"}},"action":"block","description":"known bad range"}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleCreate'
+      responses:
+        '201':
+          description: The new rule.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAnswer'
+        '400':
+          $ref: '#/components/responses/AdminRuleInvalid'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/rules/{id}:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/RuleID'
+    get:
+      tags: [rules]
+      operationId: getRule
+      summary: One live rule, mined or manual.
+      description: |
+        An unknown id, another tenant's rule and a soft-deleted rule are
+        the same 404. RULE_ID is the rule's id, as the list, explain or
+        evaluate shows it.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/rules/$RULE_ID \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The rule.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    patch:
+      tags: [rules]
+      operationId: updateRule
+      summary: Change a manual rule.
+      description: |
+        At least one member; expires_at null removes the expiry, null is no
+        value of the others. A mined rule is 409 RULE_AUTO_READONLY with
+        nothing written: add a manual allow rule with a higher priority to
+        override it, or pause the flow. Every server reloads the rule's
+        tenant:method partition at once.
+
+        ```sh
+        curl -X PATCH http://127.0.0.1:8081/admin/v1/tenants/acme/rules/$RULE_ID \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"enabled":false}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RulePatch'
+      responses:
+        '200':
+          description: The changed rule.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '409':
+          $ref: '#/components/responses/AdminRuleAutoReadonly'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+    delete:
+      tags: [rules]
+      operationId: deleteRule
+      summary: Soft-delete a manual rule.
+      description: |
+        Explain still shows the rule, with deleted_at. A mined rule is 409
+        RULE_AUTO_READONLY with nothing written: pause its flow, or add a
+        manual allow rule with a higher priority. Every server reloads the
+        rule's tenant:method partition at once.
+
+        ```sh
+        curl -X DELETE -w '%{http_code}\n' http://127.0.0.1:8081/admin/v1/tenants/acme/rules/$RULE_ID \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        # 204
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '409':
+          $ref: '#/components/responses/AdminRuleAutoReadonly'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/checks/{check_id}:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/CheckID'
+    get:
+      tags: [verdicts]
+      operationId: explainCheck
+      summary: Why a check got its verdict.
+      description: |
+        Reads the one checks row of check_id from ClickHouse, bounded by the
+        time t inside the UUIDv7: stored timestamps from t minus (10m + 6s)
+        to t plus 10m, since the check_id is drawn after the envelope
+        opened. The sink delivers at least once, so a check can be stored
+        twice in rare cases; explain shows it once.
+        The answer carries the verdict, the raw envelope code if the
+        envelope was refused, and each matched rule with its current
+        definition (rules soft-deleted since included, with deleted_at) and
+        the values the event had for it. No row is 404
+        NOT_YET_VISIBLE for 60 seconds after the check (the event sink
+        writes in batches; retry), 404 NOT_FOUND after that. A server that
+        stores no checks (EVENT_SINK=none) or cannot reach ClickHouse is 500
+        INTERNAL_ERROR naming the cause. CHECK_ID is the check_id that
+        /v1/check answered.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/checks/$CHECK_ID \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The explanation.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExplainAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminCheckNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/evaluate:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    post:
+      tags: [verdicts]
+      operationId: evaluate
+      summary: The verdict the rules give plaintext fields now.
+      description: |
+        As /v1/check would answer for an envelope that opened with these
+        fields, with the rules it matched (their action, priority,
+        definition and the values they tested). Nothing is stored, counted
+        or published. It reads the rules this server has loaded, so a rule
+        written a moment ago counts once the server has reloaded it.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/tenants/acme/evaluate \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"method":"login","ip":"192.0.2.4","fields":{"timezone":"UTC"}}'
+        ```
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluateRequest'
+      responses:
+        '200':
+          description: The verdict and the matched rules.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/AdminUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/tenants/{tenant}/export:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+    get:
+      tags: [export]
+      operationId: exportTenant
+      summary: The tenant as one signalgate-export/v1 document.
+      description: |
+        The tenant's settings, its flows by name with their full specs
+        (without tenant_id, so each is a create body under any tenant) and
+        its manual rules in (created_at, id) order. Never API keys, the
+        admin token, the keyring, the collector config, events or mined
+        rules. Rule values can be personal data (IP addresses, user agents):
+        treat an export like the database it came from. The document is
+        the answer's data member; the curl below saves the whole answer.
+        `signalgate admin --tenant acme export --out PATH` writes the
+        document alone, to a new file of mode 0600 (it refuses a PATH that
+        exists).
+
+        ```sh
+        curl -o acme-export.json http://127.0.0.1:8081/admin/v1/tenants/acme/export \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The export.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '404':
+          $ref: '#/components/responses/AdminNotFound'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/keys:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    get:
+      tags: [deployment]
+      operationId: listKeys
+      summary: The RSA keyring and each key's last use; never key material.
+      description: |
+        The loaded keys newest first, then the retired keys (no longer
+        loaded, but on record as having opened envelopes) by kid. Not
+        paginated: a keyring holds a few keys. last_opened_at is kept in
+        Postgres across restarts; opened_since_boot counts this process
+        only. `signalgate keys retire` reads this route before it removes
+        a key file (unless --force).
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/keys \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The keys.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyringAnswer'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/AdminInternalError'
+  /admin/v1/schema/fields:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    get:
+      tags: [deployment]
+      operationId: getFieldTable
+      summary: The field table, the names flows mine and rules test.
+      description: |
+        Each fingerprint field the collector sends: its name (the same in
+        the envelope, the events and checks columns, rules and flows), its
+        type, whether flows may mine it, and the range of a numeric field.
+        request_fields are the fields the server takes from the request
+        itself, which rules may test too. Use it to pick included_fields
+        for a flow, or a field for a manual rule.
+
+        ```sh
+        curl http://127.0.0.1:8081/admin/v1/schema/fields \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The field table and the request fields.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldTableAnswer'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+  /admin/v1/status:
+    servers:
+      - url: http://127.0.0.1:8081
+        description: the admin listener of a local signalgate serve
+    get:
+      tags: [deployment]
+      operationId: getStatus
+      summary: The process status.
+      description: |
+        The version, the uptime and the server's time, readiness and its
+        checks, the schema versions and the ClickHouse TTL, whether replay
+        protection fails open and its settings, Valkey's memory and
+        evictions, the event sink's queue and drops and ClickHouse's
+        memory-limit errors, the in-memory rule index the verdicts use, the
+        embedded collector's versions and the scripts served over the last
+        24 hours, and each tenant's invalid-envelope share of /v1/check over
+        the last hour of this process. A dependency that is down is
+        reported in a 200. ?tenant= keeps one tenant's partitions and share.
+        The status raises no flag of its own: `signalgate doctor` judges
+        these numbers (for example an invalid-envelope share above 5% over
+        at least 100 checks).
+
+        ```sh
+        curl "http://127.0.0.1:8081/admin/v1/status?tenant=acme" \
+          -H "Authorization: Bearer $SIGNALGATE_ADMIN_TOKEN"
+        ```
+      security:
+        - adminToken: []
+      parameters:
+        - name: tenant
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TenantID'
+      responses:
+        '200':
+          description: The status.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusAnswer'
+        '400':
+          $ref: '#/components/responses/AdminValidationFailed'
+        '401':
+          $ref: '#/components/responses/AdminUnauthorized'
+        '413':
+          $ref: '#/components/responses/AdminPayloadTooLarge'
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: |
+        An sgk_ API key issued by this server: sgk_ and 48 base64url
+        characters (32 random bytes and their CRC32 checksum).
+    adminToken:
+      type: http
+      scheme: bearer
+      description: |
+        The deployment's sga_ admin token (SIGNALGATE_ADMIN_TOKEN or
+        SIGNALGATE_ADMIN_TOKEN_FILE): sga_ and 48 base64url characters (32
+        random bytes and their CRC32 checksum), compared in constant time.
+        `signalgate token new --admin` draws one.
+  headers:
+    RequestId:
+      description: |
+        The caller's X-Request-Id when it is 1 to 64 characters of
+        [A-Za-z0-9._-], else a fresh one; also in error bodies, never
+        stored. Every answer carries it.
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+  parameters:
+    Tenant:
+      name: tenant
+      in: path
+      required: true
+      description: The tenant id; one that does not match is 400, an unknown or deleted one 404.
+      schema:
+        $ref: '#/components/schemas/TenantID'
+    APIKeyID:
+      name: id
+      in: path
+      required: true
+      description: The API key's id.
+      schema:
+        type: string
+        format: uuid
+    RuleID:
+      name: id
+      in: path
+      required: true
+      description: The rule's id.
+      schema:
+        type: string
+        format: uuid
+    FlowName:
+      name: name
+      in: path
+      required: true
+      description: The flow's name; a value that is no flow name is 404.
+      schema:
+        $ref: '#/components/schemas/FlowName'
+    CheckID:
+      name: check_id
+      in: path
+      required: true
+      description: The UUIDv7 check_id /v1/check returned; any other value is 400.
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Items per page, a plain decimal.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The next_cursor of the previous page of the same list; anything else is 400 with issue malformed.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]+$'
+    Force:
+      name: force
+      in: query
+      required: false
+      description: Switch to block although the flow's last run tripped the blast-radius guard.
+      schema:
+        type: boolean
+        default: false
+  schemas:
+    DataPlaneRequest:
+      type: object
+      description: The body of /v1/check and /v1/log. Unknown fields are ignored.
+      required: [user_id, ip, method, timestamp]
+      properties:
+        user_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        ip:
+          type: string
+          description: |
+            One IPv4 or IPv6 literal without a zone; an IPv4-mapped IPv6
+            address is unmapped; stored, mined and matched in canonical form.
+        method:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The step of your flow, such as signup or login.
+        timestamp:
+          type: string
+          format: date-time
+          description: RFC 3339, within 10 minutes of the server's clock.
+        envelope:
+          description: |
+            The collector's sgo1.… string, passed through unparsed. Missing,
+            null or empty is the verdict ENVELOPE_MISSING; any other value
+            that is not the sgo1 string (another string, or a JSON value of
+            another type) is the verdict ENVELOPE_FORMAT_UNSUPPORTED, never
+            a 4xx.
+        custom:
+          type: [object, 'null']
+          maxProperties: 16
+          description: |
+            At most 16 keys and 1 KiB as compact JSON; never evaluated. It
+            is stored re-encoded, not byte for byte: compact, with keys
+            sorted and numbers as sent. An empty object is stored as an
+            empty column.
+    CheckResponse:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          type: object
+          required: [check_id, action, processing_time_us]
+          additionalProperties: false
+          properties:
+            check_id:
+              type: string
+              format: uuid
+              description: A UUIDv7; the checks row is stored under it.
+            action:
+              $ref: '#/components/schemas/RuleAction'
+            processing_time_us:
+              type: integer
+              minimum: 1
+            envelope_error:
+              $ref: '#/components/schemas/EnvelopeError'
+    LogResponse:
+      type: object
+      required: [ok]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+    EnvelopeError:
+      type: string
+      description: |
+        Why the envelope did not count. The four public codes name an
+        integration problem; INVALID_PAYLOAD stands for every failure to
+        decode or decrypt and REQUEST_REJECTED for the replay guard (too
+        old, too far ahead, already used). Explain always shows the raw
+        code.
+      enum:
+        - ENVELOPE_MISSING
+        - ENVELOPE_FORMAT_UNSUPPORTED
+        - ENVELOPE_KEY_UNKNOWN
+        - ENVELOPE_TENANT_MISMATCH
+        - INVALID_PAYLOAD
+        - REQUEST_REJECTED
+        - ENVELOPE_TOO_LARGE
+        - ENVELOPE_BASE64_INVALID
+        - ENVELOPE_TOO_SHORT
+        - ENVELOPE_UNWRAP_FAILED
+        - ENVELOPE_DECRYPT_FAILED
+        - ENVELOPE_INFLATE_FAILED
+        - ENVELOPE_INNER_TOO_LARGE
+        - ENVELOPE_INNER_INVALID
+        - ENVELOPE_FIELD_INVALID
+        - REPLAY_TIMESTAMP_EXPIRED
+        - REPLAY_TIMESTAMP_FUTURE
+        - REPLAY_NONCE_REUSED
+    Error:
+      type: object
+      description: A data-plane error.
+      required: [ok, error]
+      additionalProperties: false
+      properties:
+        ok:
+          const: false
+        error:
+          type: object
+          required: [code, message, request_id]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+              pattern: '^[A-Za-z0-9._-]{1,64}$'
+            details:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [field, issue]
+                additionalProperties: false
+                properties:
+                  field:
+                    type: string
+                  issue:
+                    type: string
+                    enum: [required, invalid, out_of_range, malformed]
+                  message:
+                    type: string
+    AdminError:
+      type: object
+      description: |
+        An admin-plane error. code is stable; message says what is wrong;
+        details name each field (a dotted path for a nested member, such as
+        predicates.ip or fields.screen_width) with its issue.
+      required: [ok, error]
+      additionalProperties: false
+      properties:
+        ok:
+          const: false
+        error:
+          type: object
+          required: [code, message, request_id]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+              pattern: '^[A-Za-z0-9._-]{1,64}$'
+            details:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [field, issue]
+                additionalProperties: false
+                properties:
+                  field:
+                    type: string
+                  issue:
+                    type: string
+                    enum:
+                      - required
+                      - invalid
+                      - out_of_range
+                      - malformed
+                      - unknown_field
+                      - not_minable
+                      - duplicate
+                      - conflict
+                      - immutable
+                      - guard_tripped
+                  message:
+                    type: string
+
+    TenantID:
+      type: string
+      pattern: '^[a-zA-Z0-9_-]{1,64}$'
+    InvalidEnvelopeAction:
+      type: string
+      enum: [dry_run_block, block]
+      description: >-
+        The verdict of a check whose envelope is missing or did not open,
+        unless the rules on request fields (ip, method, tenant_id, user_id)
+        give a stricter one.
+    RuleAction:
+      type: string
+      enum: [allow, dry_run_block, block]
+      description: Only block blocks; dry_run_block is a shadow verdict to treat as allow.
+    FlowAction:
+      type: string
+      enum: [block, dry_run_block]
+      description: The action of the rules a flow mines.
+    FlowName:
+      type: string
+      pattern: '^[a-z0-9-]{3,64}$'
+    Method:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: A step of the integrator's flow, as /v1/check and /v1/log send it.
+    Duration:
+      type: string
+      pattern: '^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$'
+      description: A Go duration such as 96h, 20m or 90s; answers write the canonical form (96h0m0s).
+    Cursor:
+      type: [string, 'null']
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: The cursor of the next page, null on the last one.
+
+    Tenant:
+      type: object
+      required: [id, name, collector_id, invalid_envelope_action, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/TenantID'
+        name:
+          type: string
+          maxLength: 256
+        collector_id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{21}[AQgw]$'
+          description: The public id the tenant's collector config carries (16 random bytes, base64url).
+        invalid_envelope_action:
+          $ref: '#/components/schemas/InvalidEnvelopeAction'
+        created_at:
+          type: string
+          format: date-time
+    TenantCreate:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/TenantID'
+        name:
+          type: string
+          maxLength: 256
+          description: At most 256 characters, no control character; defaults to the id.
+        invalid_envelope_action:
+          $ref: '#/components/schemas/InvalidEnvelopeAction'
+    TenantPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 256
+        invalid_envelope_action:
+          $ref: '#/components/schemas/InvalidEnvelopeAction'
+    TenantPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tenant'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
+
+    APIKey:
+      type: object
+      required: [id, name, prefix, status, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+          pattern: '^sgk_[A-Za-z0-9_-]{8}$'
+          description: The key's first 12 characters, to recognise it.
+        status:
+          type: string
+          enum: [active, revoked]
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+    CreatedAPIKey:
+      type: object
+      required: [id, name, prefix, status, created_at, key]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+          pattern: '^sgk_[A-Za-z0-9_-]{8}$'
+        status:
+          type: string
+          const: active
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        key:
+          type: string
+          pattern: '^sgk_[A-Za-z0-9_-]{48}$'
+          description: The raw API key, shown this once; store it in your backend's secrets.
+    APIKeyCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: An RFC 3339 time in the future; null or absent, the key does not expire.
+    APIKeyPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/APIKey'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
+
+    CollectorConfig:
+      type: object
+      description: Exactly one of script_tag and warning is present.
+      required: [tenant_id, collector_id, kid, config]
+      additionalProperties: false
+      properties:
+        tenant_id:
+          $ref: '#/components/schemas/TenantID'
+        collector_id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{21}[AQgw]$'
+        kid:
+          type: string
+          pattern: '^[0-9a-f]{16}$'
+          description: The keyring key the config names (the newest).
+        config:
+          type: string
+          pattern: '^sgc1_[A-Za-z0-9_-]+$'
+          description: The public collector config for createCollector({config}).
+        script_tag:
+          type: string
+          description: A script element for the versioned collector URL with integrity="sha384-…" and crossorigin="anonymous".
+        warning:
+          type: string
+          description: Why there is no script tag (no collector build, or no release version).
+
+    FlowSpecFields:
+      type: object
+      description: The fields of a flow spec.
+      properties:
+        name:
+          $ref: '#/components/schemas/FlowName'
+        tenant_id:
+          $ref: '#/components/schemas/TenantID'
+        method:
+          $ref: '#/components/schemas/Method'
+        target_method:
+          $ref: '#/components/schemas/Method'
+        strategy:
+          type: string
+          enum: [eclat, cube]
+          default: eclat
+          description: The mining strategy; fixed at create.
+        schedule:
+          $ref: '#/components/schemas/Duration'
+        wall_clock_budget:
+          $ref: '#/components/schemas/Duration'
+        included_fields:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+          description: |
+            Minable fields of the field table (GET /admin/v1/schema/fields);
+            default the 14 fields of the medium recipe; a cube flow lists its
+            own, at most 8.
+        rule_lifespan:
+          $ref: '#/components/schemas/Duration'
+        analysis_window:
+          $ref: '#/components/schemas/Duration'
+        conversion_threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.05
+        min_num_el_in_group:
+          type: integer
+          minimum: 10
+          maximum: 1000000
+          default: 50
+        max_itemset_size:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 7
+        max_divisions_per_field:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        inner_pool_size:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 4
+        max_num_rules_flow:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1000
+        max_blocked_fraction:
+          type: number
+          minimum: 0.01
+          maximum: 1
+          default: 0.2
+        action:
+          $ref: '#/components/schemas/FlowAction'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          default: 20
+    FlowSpec:
+      description: |
+        A stored flow spec, every field filled in. Defaults: strategy eclat,
+        schedule 20m, wall_clock_budget min(0.75 × schedule, schedule − 30s)
+        (15m), rule_lifespan 1.5 × schedule but at least 1h, analysis_window
+        96h (at most the ClickHouse retention), action dry_run_block,
+        priority 20; the numbers as listed. Bounds: schedule 1m to 24h,
+        wall_clock_budget 10s to 2h and 20s shorter than the schedule,
+        rule_lifespan at most 30 days.
+      allOf:
+        - $ref: '#/components/schemas/FlowSpecFields'
+      required:
+        - name
+        - tenant_id
+        - method
+        - target_method
+        - strategy
+        - schedule
+        - wall_clock_budget
+        - included_fields
+        - rule_lifespan
+        - analysis_window
+        - conversion_threshold
+        - min_num_el_in_group
+        - max_itemset_size
+        - max_divisions_per_field
+        - inner_pool_size
+        - max_num_rules_flow
+        - max_blocked_fraction
+        - action
+        - priority
+      unevaluatedProperties: false
+    FlowSpecInput:
+      description: Spec fields, each optional (null counts as absent); a key the spec does not have is refused.
+      allOf:
+        - $ref: '#/components/schemas/FlowSpecFields'
+      unevaluatedProperties: false
+    FlowWrite:
+      description: |
+        The body of a flow create or replace, flat (the spec fields beside
+        name and enabled) or nested (the spec fields inside spec). A create
+        needs name, method and target_method; a replace needs enabled,
+        method and target_method, and its name (and spec.name), when
+        present, must be the path's.
+      oneOf:
+        - title: flat
+          allOf:
+            - $ref: '#/components/schemas/FlowSpecFields'
+          properties:
+            enabled:
+              type: boolean
+              default: true
+          not:
+            required: [spec]
+          unevaluatedProperties: false
+        - title: nested
+          type: object
+          required: [spec]
+          additionalProperties: false
+          properties:
+            name:
+              $ref: '#/components/schemas/FlowName'
+            enabled:
+              type: boolean
+              default: true
+            spec:
+              $ref: '#/components/schemas/FlowSpecInput'
+    FlowPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        action:
+          $ref: '#/components/schemas/FlowAction'
+    RunStatus:
+      type: string
+      enum: [ok, zero_rules, timeout, error, guard_tripped, invalid]
+    RunMetrics:
+      type: object
+      description: What one mining run loaded, mined and would block.
+      required:
+        - computed_at
+        - strategy
+        - prediction_method
+        - analysis_window
+        - rows_total
+        - events_by_method
+        - base_conversion
+        - rules_mined
+        - prediction_if_block
+        - sample_rate
+        - capped
+      additionalProperties: false
+      properties:
+        computed_at:
+          type: string
+          format: date-time
+        strategy:
+          type: string
+          enum: [eclat, cube]
+        prediction_method:
+          type: string
+          enum: [bitmap, ch_replay]
+        analysis_window:
+          $ref: '#/components/schemas/Duration'
+        rows_total:
+          type: integer
+          minimum: 0
+        events_by_method:
+          type: object
+          description: The events of the method and of the target method.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        base_conversion:
+          type: [number, 'null']
+          description: Target-method events per method event; null without a method event.
+        rules_mined:
+          type: integer
+          minimum: 0
+        prediction_if_block:
+          type: object
+          required: [blocked_events, blocked_fraction, survivor_conversion, conversion_uplift]
+          additionalProperties: false
+          properties:
+            blocked_events:
+              type: integer
+              minimum: 0
+            blocked_fraction:
+              type: number
+              minimum: 0
+              maximum: 1
+            survivor_conversion:
+              type: [number, 'null']
+            conversion_uplift:
+              type: [number, 'null']
+        sample_rate:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          description: The share of the rows the run loaded; below 1 when the dataset was capped.
+        capped:
+          type: boolean
+    Flow:
+      type: object
+      required: [name, enabled, spec, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        name:
+          $ref: '#/components/schemas/FlowName'
+        enabled:
+          type: boolean
+        spec:
+          $ref: '#/components/schemas/FlowSpec'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_run_at:
+          type: string
+          format: date-time
+          description: Absent before the flow's first run.
+        last_run_status:
+          $ref: '#/components/schemas/RunStatus'
+        last_error:
+          type: string
+        last_run_metrics:
+          $ref: '#/components/schemas/RunMetrics'
+    FlowPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Flow'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
+
+    PreviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        override:
+          description: Spec fields to try instead of the stored ones; null or absent means none.
+          anyOf:
+            - $ref: '#/components/schemas/FlowSpecInput'
+            - type: 'null'
+    StoredPredicate:
+      type: object
+      description: A predicate as a mined candidate holds it; an in value is a JSON array of strings in text.
+      required: [operator]
+      additionalProperties: false
+      properties:
+        operator:
+          $ref: '#/components/schemas/Operator'
+        value:
+          type: string
+    PreviewResult:
+      type: object
+      required: [metrics, budget_cut, guard, candidates_total, candidates]
+      additionalProperties: false
+      properties:
+        metrics:
+          $ref: '#/components/schemas/RunMetrics'
+        budget_cut:
+          type: boolean
+          description: The pass ran out of its wall-clock budget and kept what it had mined.
+        guard:
+          type: object
+          required: [tripped, reasons, message]
+          additionalProperties: false
+          properties:
+            tripped:
+              type: boolean
+            reasons:
+              type: array
+              items:
+                type: string
+                enum: [base_conversion, blocked_fraction]
+            message:
+              type: string
+        candidates_total:
+          type: integer
+          minimum: 0
+        candidates:
+          type: array
+          maxItems: 50
+          description: The strongest candidate rules, lowest conversion first.
+          items:
+            type: object
+            required: [method, predicates, description, support, conversion]
+            additionalProperties: false
+            properties:
+              method:
+                $ref: '#/components/schemas/Method'
+              predicates:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/StoredPredicate'
+              description:
+                type: string
+              support:
+                type: integer
+                minimum: 0
+              conversion:
+                type: [number, 'null']
+    Preview:
+      type: object
+      required: [name, requested_at, status, override, spec]
+      additionalProperties: false
+      properties:
+        name:
+          $ref: '#/components/schemas/FlowName'
+        requested_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, ok, zero_rules, guard_tripped, timeout, error, invalid]
+        override:
+          $ref: '#/components/schemas/FlowSpecInput'
+        spec:
+          $ref: '#/components/schemas/FlowSpec'
+        result:
+          $ref: '#/components/schemas/PreviewResult'
+        error:
+          type: string
+        ran_at:
+          type: string
+          format: date-time
+
+    Operator:
+      type: string
+      enum: [equal, prefix, mask, in, regex, gt, lt, missing]
+      description: |
+        equal, prefix and in ignore case; mask matches an IP inside a CIDR
+        prefix; regex is RE2, unanchored and case-sensitive; gt and lt
+        compare numbers; missing matches an absent field (NULL, '' or an
+        empty array), on which every other operator fails.
+    PredicateInput:
+      description: A predicate of a manual rule.
+      oneOf:
+        - type: object
+          required: [operator, values]
+          additionalProperties: false
+          properties:
+            operator:
+              const: in
+            values:
+              type: array
+              minItems: 1
+              maxItems: 1000
+              items:
+                type: string
+                minLength: 1
+        - type: object
+          required: [operator]
+          additionalProperties: false
+          properties:
+            operator:
+              const: missing
+        - type: object
+          required: [operator, value]
+          additionalProperties: false
+          properties:
+            operator:
+              enum: [equal, prefix, mask, regex, gt, lt]
+            value:
+              type: string
+              minLength: 1
+    Predicate:
+      type: object
+      description: |
+        A predicate as the rules API shows it: {operator: in, values},
+        {operator: missing}, or {operator, value}; an in predicate whose
+        stored list does not parse is shown with value.
+      required: [operator]
+      additionalProperties: false
+      properties:
+        operator:
+          $ref: '#/components/schemas/Operator'
+        value:
+          type: string
+        values:
+          type: array
+          items:
+            type: string
+    Rule:
+      type: object
+      required: [id, type, method, predicates, action, priority, enabled, active, description, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [auto, manual]
+          description: auto rules are mined by a flow and read-only; manual rules are yours.
+        method:
+          $ref: '#/components/schemas/Method'
+        predicates:
+          type: object
+          description: Field name to predicate; every predicate must match.
+          additionalProperties:
+            $ref: '#/components/schemas/Predicate'
+        action:
+          $ref: '#/components/schemas/RuleAction'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Higher wins. An auto rule carries its flow's priority (0 to 1000); a manual rule takes 0 to 10000.
+        enabled:
+          type: boolean
+        active:
+          type: boolean
+          description: Enabled, not expired and not deleted, so the engine matches it.
+        description:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        source_flow:
+          $ref: '#/components/schemas/FlowName'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type: string
+          format: date-time
+    RuleCreate:
+      type: object
+      required: [method, predicates, action, description]
+      additionalProperties: false
+      properties:
+        method:
+          $ref: '#/components/schemas/Method'
+        predicates:
+          type: object
+          minProperties: 1
+          description: Field name (of the field table, or ip, method, tenant_id, user_id) to predicate.
+          additionalProperties:
+            $ref: '#/components/schemas/PredicateInput'
+        action:
+          $ref: '#/components/schemas/RuleAction'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 100
+          description: >-
+            Higher wins; on a tie the stricter action wins. The default is above a flow's (20), so a manual
+            allow overrides a flow's block, and the range (0 to 10000) is wider than a flow's (0 to 1000),
+            so a manual allow can be placed above any auto rule.
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: An RFC 3339 time in the future; the engine stops matching the rule then.
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Why the rule exists.
+    RulePatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        action:
+          $ref: '#/components/schemas/RuleAction'
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: A time in the future, or null to remove the expiry.
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    RulePage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+        next_cursor:
+          $ref: '#/components/schemas/Cursor'
+
+    MatchedValues:
+      type: object
+      description: For each field the rule tests, the value the event had (null when absent).
+      additionalProperties:
+        type: [string, 'null']
+    Explain:
+      type: object
+      required: [check_id, timestamp, method, user_id, ip, verdict, processing_time_us, matched]
+      additionalProperties: false
+      properties:
+        check_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+          description: The request timestamp the check was stored with.
+        method:
+          type: string
+        user_id:
+          type: string
+        ip:
+          type: string
+        verdict:
+          $ref: '#/components/schemas/RuleAction'
+        envelope_error:
+          $ref: '#/components/schemas/EnvelopeError'
+        processing_time_us:
+          type: integer
+          minimum: 0
+        matched:
+          type: array
+          items:
+            type: object
+            required: [rule_id, rule, values]
+            additionalProperties: false
+            properties:
+              rule_id:
+                type: string
+              rule:
+                description: The rule's current definition; null when the tenant has no rule with the id.
+                anyOf:
+                  - $ref: '#/components/schemas/Rule'
+                  - type: 'null'
+              values:
+                $ref: '#/components/schemas/MatchedValues'
+    EvaluateRequest:
+      type: object
+      required: [method]
+      additionalProperties: false
+      properties:
+        method:
+          $ref: '#/components/schemas/Method'
+        user_id:
+          type: string
+          maxLength: 128
+        ip:
+          type: string
+          description: One IPv4 or IPv6 literal without a zone, canonicalised as on the data plane.
+        fields:
+          type: object
+          description: |
+            Fingerprint fields by field-table name, each a value of the
+            field's type within its column's range (GET
+            /admin/v1/schema/fields); request fields go at the top level.
+          additionalProperties:
+            type: [string, number, boolean, array]
+            items:
+              type: string
+    Evaluation:
+      type: object
+      required: [action, matched]
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/RuleAction'
+        matched:
+          type: array
+          items:
+            type: object
+            required: [rule_id, action, priority, rule, values]
+            additionalProperties: false
+            properties:
+              rule_id:
+                type: string
+              action:
+                $ref: '#/components/schemas/RuleAction'
+              priority:
+                type: integer
+              rule:
+                anyOf:
+                  - $ref: '#/components/schemas/Rule'
+                  - type: 'null'
+              values:
+                $ref: '#/components/schemas/MatchedValues'
+
+    Export:
+      type: object
+      required: [format, exported_at, tenant, flows, rules]
+      additionalProperties: false
+      properties:
+        format:
+          const: signalgate-export/v1
+        exported_at:
+          type: string
+          format: date-time
+        tenant:
+          type: object
+          required: [id, name, invalid_envelope_action]
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/TenantID'
+            name:
+              type: string
+            invalid_envelope_action:
+              $ref: '#/components/schemas/InvalidEnvelopeAction'
+        flows:
+          type: array
+          description: Each one a nested create body (POST …/flows) under any tenant.
+          items:
+            type: object
+            required: [name, enabled, spec]
+            additionalProperties: false
+            properties:
+              name:
+                $ref: '#/components/schemas/FlowName'
+              enabled:
+                type: boolean
+              spec:
+                $ref: '#/components/schemas/FlowSpecInput'
+        rules:
+          type: array
+          description: The live manual rules, disabled and expired ones included.
+          items:
+            $ref: '#/components/schemas/Rule'
+
+    Keyring:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [kid, created_at, newest, retired, last_opened_at, opened_since_boot]
+            additionalProperties: false
+            properties:
+              kid:
+                type: string
+                pattern: '^[0-9a-f]{16}$'
+              created_at:
+                type: [string, 'null']
+                format: date-time
+                description: The key file's time; null for a retired or an in-memory key.
+              newest:
+                type: boolean
+                description: The key new collector configs name.
+              retired:
+                type: boolean
+                description: No longer loaded, but it opened envelopes before.
+              last_opened_at:
+                type: [string, 'null']
+                format: date-time
+                description: When the key last opened an envelope on any server; null when it never did.
+              opened_since_boot:
+                type: integer
+                minimum: 0
+    FieldTable:
+      type: object
+      required: [fields, request_fields]
+      additionalProperties: false
+      properties:
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, type, column, minable]
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                description: The name in the collector's envelope, in rules and in flows.
+              type:
+                type: string
+                enum: [string, int, float, bool, string_array]
+              column:
+                type: string
+                description: The column of the same name in the events and checks tables.
+              minable:
+                type: boolean
+                description: Whether flows may mine it (every field may be tested by a manual rule).
+              range:
+                type: object
+                description: The bounds of a numeric field; a value outside them makes the envelope invalid.
+                required: [min, max]
+                additionalProperties: false
+                properties:
+                  min:
+                    type: number
+                  max:
+                    type: number
+        request_fields:
+          type: array
+          description: The fields the server takes from the request, not from the collector; rules may test them.
+          items:
+            type: string
+    Status:
+      type: object
+      required: [version, uptime_s, time, ready, checks, schema, replay_fail_open, valkey, replay, sink, engine, collector, tenants]
+      additionalProperties: false
+      properties:
+        version:
+          type: string
+        uptime_s:
+          type: integer
+          minimum: 0
+        time:
+          type: string
+          format: date-time
+          description: >-
+            The server's clock when it answered, in UTC. `signalgate doctor` compares it with its
+            own clock (corrected by half the round trip) against replay.clock_skew_s.
+        ready:
+          type: boolean
+          description: The /readyz decision (ok or degraded).
+        checks:
+          type: object
+          required: [pg, valkey, clickhouse, migrations_applied, first_rule_sync]
+          additionalProperties: false
+          properties:
+            pg:
+              type: boolean
+            valkey:
+              type: boolean
+            clickhouse:
+              type: [boolean, 'null']
+              description: null with EVENT_SINK=none.
+            migrations_applied:
+              type: boolean
+            first_rule_sync:
+              type: boolean
+        schema:
+          type: object
+          required: [pg_version, ch_version, ch_ttl_days]
+          additionalProperties: false
+          properties:
+            pg_version:
+              type: [integer, 'null']
+            ch_version:
+              type: [integer, 'null']
+            ch_ttl_days:
+              type: [integer, 'null']
+        replay_fail_open:
+          type: boolean
+          description: The replay guard's nonce check fails open now (no Valkey, or its last claim failed).
+        valkey:
+          type: object
+          description: >-
+            Valkey's memory and evictions, from its INFO when the status was read. Each is null when it
+            could not be read (no Valkey, or Valkey did not answer).
+          required: [used_memory, maxmemory, evicted_keys]
+          additionalProperties: false
+          properties:
+            used_memory:
+              type: [integer, 'null']
+              minimum: 0
+              description: The bytes Valkey's data takes (used_memory).
+            maxmemory:
+              type: [integer, 'null']
+              minimum: 0
+              description: >-
+                Valkey's maxmemory in bytes; 0 means no limit. When used_memory reaches it, Valkey evicts
+                nonces early or refuses them and the replay guard fails open, as its maxmemory-policy
+                decides (the generated valkey.conf evicts the nonces closest to expiry).
+            evicted_keys:
+              type: [integer, 'null']
+              minimum: 0
+              description: >-
+                The keys Valkey evicted since it started: replay nonces dropped before their TTL, so
+                their envelopes could be accepted a second time.
+        replay:
+          type: object
+          description: The replay protection's settings, in seconds.
+          required: [max_age_s, clock_skew_s, outer_window_s]
+          additionalProperties: false
+          properties:
+            max_age_s:
+              type: number
+              exclusiveMinimum: 0
+              description: REPLAY_MAX_AGE, how old an envelope's inner ts may be.
+            clock_skew_s:
+              type: number
+              exclusiveMinimum: 0
+              description: REPLAY_CLOCK_SKEW, how far in the future an envelope's inner ts may be.
+            outer_window_s:
+              type: number
+              exclusiveMinimum: 0
+              description: How far a request's timestamp may be from the server's clock, always 600 (10 minutes).
+        sink:
+          type: object
+          required: [queue_depth, dropped_total, clickhouse_memory_limit_errors, clickhouse_memory_limit_error_last]
+          additionalProperties: false
+          properties:
+            queue_depth:
+              type: integer
+              minimum: 0
+              description: >-
+                The rows the event sink has not written yet: those queued and those of the batches
+                its flushers hold (being inserted, or waiting for a retry). A row leaves the count
+                when it is written or dropped (and counted in dropped_total), so 0 on two polls with
+                an unchanged dropped_total means that every row sent before them is in ClickHouse.
+                Always 0 with EVENT_SINK=none.
+            dropped_total:
+              type: object
+              additionalProperties: false
+              required: [buffer_full, insert_failed, invalid_row, shutdown, closed]
+              properties:
+                buffer_full:
+                  type: integer
+                  minimum: 0
+                insert_failed:
+                  type: integer
+                  minimum: 0
+                invalid_row:
+                  type: integer
+                  minimum: 0
+                shutdown:
+                  type: integer
+                  minimum: 0
+                closed:
+                  type: integer
+                  minimum: 0
+            clickhouse_memory_limit_errors:
+              type: [integer, 'null']
+              minimum: 0
+              description: >-
+                How many times ClickHouse hit a memory limit since it started (MEMORY_LIMIT_EXCEEDED in
+                its system.errors, without the rows a remote server sent): merges, inserts and queries
+                failed, a query over the worker's CH_QUERY_MAX_MEMORY too. An insert that still fails
+                after the sink's retries is also counted in dropped_total.insert_failed. null when it
+                could not be read, and with EVENT_SINK=none.
+            clickhouse_memory_limit_error_last:
+              type: [string, 'null']
+              format: date-time
+              description: When the last of those errors happened, in UTC; null when the count is 0 or null.
+        engine:
+          type: object
+          required: [loaded, last_reload_at, rules_total, partitions]
+          additionalProperties: false
+          properties:
+            loaded:
+              type: boolean
+            last_reload_at:
+              type: [string, 'null']
+              format: date-time
+            rules_total:
+              type: integer
+              minimum: 0
+            partitions:
+              type: array
+              items:
+                type: object
+                required: [key, rules]
+                additionalProperties: false
+                properties:
+                  key:
+                    type: string
+                    description: tenant:method
+                  rules:
+                    type: integer
+                    minimum: 0
+        collector:
+          type: object
+          description: >-
+            The embedded browser collector and the scripts this process served over the last 24 hours
+            (counted in memory in hourly buckets; it starts over at every restart).
+          required: [version, previous_version, requests_24h]
+          additionalProperties: false
+          properties:
+            version:
+              type: [string, 'null']
+              description: >-
+                The release version the current build is served as (/v1/collector/<version>.js); null
+                without a build, or for a binary without a release version.
+            previous_version:
+              type: [string, 'null']
+              description: The version of the previous minor's build the binary also serves; null when it carries none.
+            requests_24h:
+              type: object
+              description: >-
+                Scripts served per version label (a version above, or latest for /v1/collector.js);
+                a label without a request in the window is left out. A request for previous_version
+                means a page still loads the previous minor's script.
+              additionalProperties:
+                type: integer
+                minimum: 1
+        tenants:
+          type: array
+          items:
+            type: object
+            required: [id, invalid_envelope_share_1h, checks, invalid, window]
+            additionalProperties: false
+            properties:
+              id:
+                $ref: '#/components/schemas/TenantID'
+              invalid_envelope_share_1h:
+                type: [number, 'null']
+                minimum: 0
+                maximum: 1
+                description: The share of /v1/check calls without a valid envelope; null without a call.
+              checks:
+                type: integer
+                minimum: 0
+              invalid:
+                type: integer
+                minimum: 0
+              window:
+                const: 1h, since boot
+                description: Counted in this process's memory; it starts over at every restart.
+
+    TenantAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Tenant'
+    TenantPageAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/TenantPage'
+    CreatedAPIKeyAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/CreatedAPIKey'
+    APIKeyPageAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/APIKeyPage'
+    CollectorConfigAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/CollectorConfig'
+    FlowAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Flow'
+    FlowPageAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/FlowPage'
+    PreviewAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Preview'
+    RuleAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Rule'
+    RulePageAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/RulePage'
+    ExplainAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Explain'
+    EvaluationAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Evaluation'
+    ExportAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Export'
+    KeyringAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Keyring'
+    FieldTableAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/FieldTable'
+    StatusAnswer:
+      type: object
+      required: [ok, data]
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        data:
+          $ref: '#/components/schemas/Status'
+  responses:
+    ValidationFailed:
+      description: |
+        The body is not a JSON object, a required field is missing, or a
+        field breaks its rule; one detail per field.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    required: [details]
+                    properties:
+                      code:
+                        const: VALIDATION_FAILED
+    Unauthorized:
+      description: |
+        No usable API key: a missing or non-Bearer header, a value that is
+        not an sgk_ key of this server (message "expected an sgk_ API key
+        issued by this server"), or an unknown, revoked or expired key.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNAUTHORIZED
+    PayloadTooLarge:
+      description: The body is larger than 64 KiB.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: PAYLOAD_TOO_LARGE
+    UnsupportedMediaType:
+      description: |
+        A body sent without Content-Type application/json (in any letter
+        case, with or without parameters such as charset=utf-8): none, a
+        form type such as curl -d sends, text/plain or a wildcard.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNSUPPORTED_MEDIA_TYPE
+    TimestampOutOfWindow:
+      description: The request timestamp is more than 10 minutes from the server's clock.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: TIMESTAMP_OUT_OF_WINDOW
+    InternalError:
+      description: The key lookup failed (fail closed) or something unexpected happened.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: INTERNAL_ERROR
+    APIVersionUnsupported:
+      description: '"this server serves /v1; use a SignalGate Open Source client".'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: API_VERSION_UNSUPPORTED
+    NotFound:
+      description: No collector of that version.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: NOT_FOUND
+    CollectorNotBuilt:
+      description: The binary was built without the browser collector (make collector before make build).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: COLLECTOR_NOT_BUILT
+    AdminValidationFailed:
+      description: |
+        A path, query or body value breaks its rule; the details name each
+        one (a bad tenant id in the path is the field tenant).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: VALIDATION_FAILED
+    AdminFlowSpecInvalid:
+      description: |
+        VALIDATION_FAILED, or FIELD_NOT_MINABLE when an included field may
+        not be mined; one detail per issue of the spec.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        enum: [VALIDATION_FAILED, FIELD_NOT_MINABLE]
+    AdminRuleInvalid:
+      description: |
+        INVALID_PREDICATE when only predicates are wrong (their details name
+        predicates.<field>), else VALIDATION_FAILED with every detail.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        enum: [VALIDATION_FAILED, INVALID_PREDICATE]
+    AdminUnauthorized:
+      description: |
+        Not the deployment's admin token: no or a non-Bearer header, a value
+        that is no sga_ admin token (message "expected the sga_ admin token
+        of this deployment …"), or another deployment's token.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNAUTHORIZED
+    AdminNotFound:
+      description: The tenant (unknown or deleted), or the resource of the path, does not exist.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: NOT_FOUND
+    AdminCheckNotFound:
+      description: |
+        NOT_YET_VISIBLE while the check is less than 60 seconds old (retry),
+        NOT_FOUND after that or for an unknown or deleted tenant.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        enum: [NOT_FOUND, NOT_YET_VISIBLE]
+    AdminConflict:
+      description: The name or id is taken, or was used by a deleted tenant (tenant and collector ids are never reused).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: CONFLICT
+    AdminGuardTripped:
+      description: |
+        A switch to block while the flow's last run tripped the blast-radius
+        guard; the one detail (field action, issue guard_tripped) carries the
+        stored reason. Retry with ?force=true to switch anyway.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: GUARD_TRIPPED
+    AdminRuleAutoReadonly:
+      description: The rule was mined by a flow, whose next run would overwrite a change.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: RULE_AUTO_READONLY
+    AdminPayloadTooLarge:
+      description: The body is larger than 1 MiB.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: PAYLOAD_TOO_LARGE
+    AdminUnsupportedMediaType:
+      description: |
+        A body sent without Content-Type application/json (in any letter
+        case, with or without parameters such as charset=utf-8): none, a
+        form type such as curl -d sends, text/plain or a wildcard.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNSUPPORTED_MEDIA_TYPE
+    AdminInternalError:
+      description: |
+        Postgres is unavailable or something unexpected failed; the message
+        points at the server log line of this request id (explain names its
+        cause instead).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/AdminError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: INTERNAL_ERROR

@@ -1,0 +1,34 @@
+{
+  "contract": "rule-predicate-struct",
+  "version": 1,
+  "description": "JSON surface of the Rule and Predicate structs (internal/core/rule). The Postgres `rules` table and the Redis rule cache serialize through these tags, so a change is a wire break. Tags are listed verbatim (including omitempty) in struct field order.",
+  "rule_json_tags": [
+    "id",
+    "rule_type",
+    "description",
+    "created_at",
+    "tenant_id",
+    "method",
+    "predicates",
+    "action",
+    "priority",
+    "enabled",
+    "expiration_time,omitempty",
+    "updated_at",
+    "source_flow"
+  ],
+  "predicate_json_tags": [
+    "operator",
+    "value,omitempty"
+  ],
+  "actions": ["block", "dry_run_block", "allow"],
+  "operators": ["equal", "prefix", "mask", "in", "regex", "gt", "lt", "missing"],
+  "rule_type_auto": "auto",
+  "notes": {
+    "source_flow": "names the flow that mined the rule; manual rules carry an empty string. Part of the UPSERT identity (rule_type, tenant_id, method, predicates, source_flow).",
+    "actions": "the three rule actions; anything else is invalid.",
+    "operators": "the engine evaluates all of them; the miners emit only equal, in and missing (ECLAT) and equal and missing (CUBE), and the worker checks every mined rule against predicate-validate.v1.json before it writes it.",
+    "value": "omitted when empty: missing is stored as {\"operator\":\"missing\"}; every other operator needs a non-empty value.",
+    "in": "an in value is a compact JSON array of one or more non-empty strings, for example [\"a\",\"b, c\"]; there is no comma-separated form. Cases: predicate-validate.v1.json."
+  }
+}

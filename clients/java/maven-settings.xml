@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The settings of every Maven run of this client (mvn -s maven-settings.xml):
+     none, so a settings.xml of the user's own (mirrors, profiles, servers)
+     never applies to this build. -->
+<settings/>

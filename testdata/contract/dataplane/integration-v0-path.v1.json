@@ -1,0 +1,51 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "integration errors",
+  "row": "any /v0 path",
+  "description": "A client built for another API calls /v0: a clear 404 with a hint instead of a half-working call.",
+  "cases": [
+    {
+      "name": "log of another API",
+      "request": {
+        "path": "/v0/log",
+        "authorization": "$api_key",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 404,
+        "code": "API_VERSION_UNSUPPORTED",
+        "message": "this server serves /v1; use a SignalGate Open Source client"
+      }
+    },
+    {
+      "name": "a deeper path",
+      "request": {
+        "method": "GET",
+        "path": "/v0/a/b"
+      },
+      "response": {
+        "status": 404,
+        "code": "API_VERSION_UNSUPPORTED",
+        "message": "this server serves /v1; use a SignalGate Open Source client"
+      }
+    }
+  ],
+  "example": {
+    "status": 404,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "API_VERSION_UNSUPPORTED",
+        "message": "this server serves /v1; use a SignalGate Open Source client",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

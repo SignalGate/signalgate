@@ -1,0 +1,40 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "500 INTERNAL_ERROR",
+  "description": "The API-key lookup failed (Postgres down: fail closed) or something unexpected happened. Clients fail open on a 5xx.",
+  "cases": [
+    {
+      "name": "key lookup fails",
+      "runs_on": [
+        "handler"
+      ],
+      "request": {
+        "authorization": "$lookup_failure",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 500,
+        "code": "INTERNAL_ERROR"
+      }
+    }
+  ],
+  "example": {
+    "status": 500,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "INTERNAL_ERROR",
+        "message": "internal error",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

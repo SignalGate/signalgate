@@ -1,0 +1,13 @@
+# The previous minor's collector build, which a release of the next minor
+# serves beside its own (previous/<X.Y.Z>.js), so that a script tag pasted
+# from that release keeps loading after the upgrade.
+#
+# The release-prep commit of every new minor (0.2.0 and later) sets both
+# lines to the previous minor's last patch: its version, and the SRI value
+# its release published as collector-<X.Y.Z>.js.sha384. The release takes
+# package/dist/index.iife.js from `npm pack @signalgate/oss-browser@<X.Y.Z>`,
+# checks it against this sha384 and writes the slot (make fill-previous);
+# the slot itself is never committed. 0.1.x has no previous minor, so both
+# lines are none.
+version none
+sha384 none

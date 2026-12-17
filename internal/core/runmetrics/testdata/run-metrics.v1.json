@@ -1,0 +1,50 @@
+{
+  "contract": "run-metrics-jsonb",
+  "version": 1,
+  "description": "Shape of the RunMetrics JSONB persisted to flow_specs.last_run_metrics (internal/core/runmetrics). Readers treat it as an opaque object, so keys must never be renamed. The null-vs-0 discipline is load-bearing: base_conversion, survivor_conversion and conversion_uplift are JSON null on a zero denominator (a nil *float64; +Inf or NaN would fail json.Marshal and silently drop the metrics write), while blocked_events, blocked_fraction, rows_total and rules_mined are plain zeros. sample_rate is 1 and capped false for a load of the whole window; a load over the row cap that kept the users with cityHash64(user_id) % k = 0 has sample_rate 1/k and capped true, and its counts are of the sampled events (not rescaled). golden_cases: `expected` is the byte-exact (modulo insignificant whitespace) json.Marshal output of ComputeRunMetricsFromCounts over `input`.",
+  "frozen_keys": {
+    "top_level": ["computed_at", "strategy", "prediction_method", "analysis_window", "rows_total", "events_by_method", "base_conversion", "rules_mined", "prediction_if_block", "sample_rate", "capped"],
+    "prediction_if_block": ["blocked_events", "blocked_fraction", "survivor_conversion", "conversion_uplift"]
+  },
+  "enums": {
+    "strategy": ["eclat", "cube"],
+    "prediction_method": ["bitmap", "ch_replay"]
+  },
+  "golden_cases": [
+    {
+      "name": "happy_path_partial_block",
+      "input": {"strategy": "eclat", "prediction_method": "bitmap", "analysis_window": "24h0m0s", "rules_mined": 3, "counts": {"size": 1000, "num_action2": 200, "blocked": 150, "blocked_converters": 120}, "events_by_method": {"login": 800, "signup_verified": 200}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"eclat","prediction_method":"bitmap","analysis_window":"24h0m0s","rows_total":1000,"events_by_method":{"login":800,"signup_verified":200},"base_conversion":0.25,"rules_mined":3,"prediction_if_block":{"blocked_events":150,"blocked_fraction":0.15,"survivor_conversion":0.1038961038961039,"conversion_uplift":-0.1461038961038961},"sample_rate":1,"capped":false}
+    },
+    {
+      "name": "all_target_null_base_conversion",
+      "input": {"strategy": "eclat", "prediction_method": "bitmap", "analysis_window": "24h0m0s", "rules_mined": 0, "counts": {"size": 200, "num_action2": 200, "blocked": 0, "blocked_converters": 0}, "events_by_method": {"signup_verified": 200}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"eclat","prediction_method":"bitmap","analysis_window":"24h0m0s","rows_total":200,"events_by_method":{"signup_verified":200},"base_conversion":null,"rules_mined":0,"prediction_if_block":{"blocked_events":0,"blocked_fraction":0,"survivor_conversion":null,"conversion_uplift":null},"sample_rate":1,"capped":false},
+      "note": "numAction1 == 0 (all-target window): base_conversion is null, never +Inf; blocked_fraction stays a plain 0"
+    },
+    {
+      "name": "empty_dataset_zero_not_null",
+      "input": {"strategy": "cube", "prediction_method": "ch_replay", "analysis_window": "1h0m0s", "rules_mined": 0, "counts": {"size": 0, "num_action2": 0, "blocked": 0, "blocked_converters": 0}, "events_by_method": {}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"cube","prediction_method":"ch_replay","analysis_window":"1h0m0s","rows_total":0,"events_by_method":{},"base_conversion":null,"rules_mined":0,"prediction_if_block":{"blocked_events":0,"blocked_fraction":0,"survivor_conversion":null,"conversion_uplift":null},"sample_rate":1,"capped":false},
+      "note": "the null-vs-0 boundary: counts are 0, ratios are null, blocked_fraction is 0 by the Size==0 guard"
+    },
+    {
+      "name": "full_block_null_survivor",
+      "input": {"strategy": "cube", "prediction_method": "ch_replay", "analysis_window": "168h0m0s", "rules_mined": 5, "counts": {"size": 1000, "num_action2": 100, "blocked": 1000, "blocked_converters": 100}, "events_by_method": {"login": 900, "signup_verified": 100}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"cube","prediction_method":"ch_replay","analysis_window":"168h0m0s","rows_total":1000,"events_by_method":{"login":900,"signup_verified":100},"base_conversion":0.1111111111111111,"rules_mined":5,"prediction_if_block":{"blocked_events":1000,"blocked_fraction":1,"survivor_conversion":null,"conversion_uplift":null},"sample_rate":1,"capped":false},
+      "note": "every row blocked → zero survivors → survivor_conversion + conversion_uplift null; blocked_fraction is exactly 1"
+    },
+    {
+      "name": "sampled_over_row_cap",
+      "input": {"strategy": "eclat", "prediction_method": "bitmap", "analysis_window": "96h0m0s", "rules_mined": 2, "counts": {"size": 500, "num_action2": 100, "blocked": 50, "blocked_converters": 0, "sample_factor": 4}, "events_by_method": {"signup": 400, "signup_verified": 100}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"eclat","prediction_method":"bitmap","analysis_window":"96h0m0s","rows_total":500,"events_by_method":{"signup":400,"signup_verified":100},"base_conversion":0.25,"rules_mined":2,"prediction_if_block":{"blocked_events":50,"blocked_fraction":0.1,"survivor_conversion":0.2857142857142857,"conversion_uplift":0.0357142857142857},"sample_rate":0.25,"capped":true},
+      "note": "a load over the row cap sampled with k = 4: sample_rate 1/4, capped true; every count is of the sampled events"
+    },
+    {
+      "name": "sample_factor_one_is_not_capped",
+      "input": {"strategy": "cube", "prediction_method": "ch_replay", "analysis_window": "1h0m0s", "rules_mined": 0, "counts": {"size": 10, "num_action2": 5, "blocked": 0, "blocked_converters": 0, "sample_factor": 1}, "events_by_method": {"signup": 5, "signup_verified": 5}, "computed_at": "2026-07-06T00:00:00Z"},
+      "expected": {"computed_at":"2026-07-06T00:00:00Z","strategy":"cube","prediction_method":"ch_replay","analysis_window":"1h0m0s","rows_total":10,"events_by_method":{"signup":5,"signup_verified":5},"base_conversion":1,"rules_mined":0,"prediction_if_block":{"blocked_events":0,"blocked_fraction":0,"survivor_conversion":1,"conversion_uplift":0},"sample_rate":1,"capped":false},
+      "note": "k = 1 (and an absent sample_factor, read as 0) means the whole window: sample_rate 1, capped false"
+    }
+  ]
+}

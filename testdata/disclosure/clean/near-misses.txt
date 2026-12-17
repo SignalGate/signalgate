@@ -1,0 +1,13 @@
+Near misses the public disclosure scan must pass. Every input that must be
+a hit (a valid credential, a private key, a canary probe) is made at test
+time and never committed.
+
+The documented example API key: sgk_EXAMPLE-api-key-not-a-secret-EXAMPLE------ASomUz
+The documented example admin token: sga_EXAMPLE-admin-token-not-a-secret-EXAMPLE--CTmPjQ
+A placeholder: sgk_… and a short value: sgk_EXAMPLE
+A full-length body without a valid checksum: sgk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+A public key marker: -----BEGIN PUBLIC KEY-----
+An access key id one character short: AKIA000000000000000
+A test publishable key prefix: pk_test_
+A dotted token with short parts: eyJ.short.parts
+A hex id: 0a1b2c3d4e5f

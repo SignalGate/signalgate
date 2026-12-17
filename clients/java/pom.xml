@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>ai.signalgate</groupId>
+  <artifactId>signalgate-oss</artifactId>
+  <version>0.0.0</version> <!-- set by make set-version -->
+  <packaging>jar</packaging>
+
+  <name>SignalGate Open Source Java client</name>
+  <description>Thin HTTP client for a SignalGate Open Source server: POST /v1/check and POST /v1/log.</description>
+  <url>https://github.com/SignalGate/signalgate</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>signalgate</id>
+      <name>SignalGate</name>
+      <organization>SignalGate</organization>
+      <organizationUrl>https://github.com/SignalGate</organizationUrl>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/SignalGate/signalgate.git</connection>
+    <developerConnection>scm:git:https://github.com/SignalGate/signalgate.git</developerConnection>
+    <url>https://github.com/SignalGate/signalgate/tree/main/clients/java</url>
+  </scm>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <maven.compiler.release>17</maven.compiler.release>
+    <!-- The publish guard: nothing is deployed while it stands, and the
+         release's publish jobs refuse to run. The first public release's
+         commit removes it with the other five guards. -->
+    <maven.deploy.skip>true</maven.deploy.skip>
+    <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
+    <!-- The T1 runner (T1ScenariosTest, tag t1) runs only in the profile t1,
+         which the repository's T1 harness uses. -->
+    <signalgate.test.groups></signalgate.test.groups>
+    <signalgate.test.excludedGroups>t1</signalgate.test.excludedGroups>
+    <signalgate.test.reports>${project.build.directory}/surefire-reports</signalgate.test.reports>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.10.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>3.3.1</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+        <configuration>
+          <compilerArgs>
+            <arg>-Xlint:all</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+        <configuration>
+          <groups>${signalgate.test.groups}</groups>
+          <excludedGroups>${signalgate.test.excludedGroups}</excludedGroups>
+          <reportsDirectory>${signalgate.test.reports}</reportsDirectory>
+          <rerunFailingTestsCount>0</rerunFailingTestsCount>
+          <trimStackTrace>false</trimStackTrace>
+          <!-- A developer's proxy variables never reach the tests: a test that
+               needs a proxy sets its own environment. -->
+          <excludedEnvironmentVariables>HTTP_PROXY,HTTPS_PROXY,ALL_PROXY,NO_PROXY,http_proxy,https_proxy,all_proxy,no_proxy</excludedEnvironmentVariables>
+          <systemPropertyVariables>
+            <signalgate.lang>java</signalgate.lang>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-install-plugin</artifactId>
+        <version>3.1.2</version>
+      </plugin>
+      <!-- The sources and javadoc jars Maven Central requires beside the
+           jar; the release's binaries job hands all three and this pom to
+           its maven job, which signs and uploads them. Javadoc fails the
+           build on any warning, as the compiler does. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.4.0</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <failOnWarnings>true</failOnWarnings>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.5.0</version>
+        <configuration>
+          <excludes>
+            <exclude>**/*Test*.class</exclude>
+          </excludes>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>ai.signalgate.oss</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>t1</id>
+      <properties>
+        <signalgate.test.groups>t1</signalgate.test.groups>
+        <signalgate.test.excludedGroups></signalgate.test.excludedGroups>
+        <signalgate.test.reports>${project.build.directory}/t1-reports</signalgate.test.reports>
+      </properties>
+    </profile>
+  </profiles>
+</project>

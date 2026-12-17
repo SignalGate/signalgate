@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability or a way past detection
+    url: https://github.com/SignalGate/signalgate/security/advisories/new
+    about: Security issues, detection bypasses and evasions go to private vulnerability reporting, never to a public issue (SECURITY.md).
+  - name: Ask a question or share an idea
+    url: https://github.com/SignalGate/signalgate/discussions
+    about: Questions about running or integrating SignalGate Open Source, and ideas for it.

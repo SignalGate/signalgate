@@ -1,0 +1,160 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "200 verdict, envelope_error ENVELOPE_MISSING, ENVELOPE_FORMAT_UNSUPPORTED, ENVELOPE_KEY_UNKNOWN, ENVELOPE_TENANT_MISMATCH",
+  "description": "A missing or foreign envelope is a verdict, not an error: action is the tenant's invalid_envelope_action, which only a rule on request fields alone could make stricter, and no such rule matches here. These four codes reveal only public facts and are never sanitised. On /v1/log the event is stored with the code and no fingerprint fields.",
+  "cases": [
+    {
+      "name": "no envelope",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_MISSING",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_MISSING"
+      }
+    },
+    {
+      "name": "null envelope",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": null
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_MISSING",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_MISSING"
+      }
+    },
+    {
+      "name": "empty envelope",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": ""
+        }
+      },
+      "response": {
+        "status": 202,
+        "raw": "ENVELOPE_MISSING"
+      }
+    },
+    {
+      "name": "a JSON object instead of the string",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": {
+            "token": "from another script"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_FORMAT_UNSUPPORTED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    },
+    {
+      "name": "another tag",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "v2.not-an-envelope"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_FORMAT_UNSUPPORTED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+      }
+    },
+    {
+      "name": "sealed for another server's key",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:other_deployment"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_KEY_UNKNOWN",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_KEY_UNKNOWN"
+      }
+    },
+    {
+      "name": "sealed for another tenant",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:other_tenant"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_TENANT_MISMATCH",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_TENANT_MISMATCH"
+      }
+    }
+  ],
+  "example": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "data": {
+        "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+        "action": "dry_run_block",
+        "processing_time_us": 1840,
+        "envelope_error": "ENVELOPE_MISSING"
+      }
+    }
+  }
+}

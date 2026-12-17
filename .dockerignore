@@ -1,0 +1,29 @@
+# The image build needs the Go module and the collector's sources only.
+# Never send the repository's history, local builds, installed dependencies,
+# keys or environment files to the builder.
+.git
+bin/
+/signalgate
+**/node_modules
+**/.DS_Store
+.env
+keys/
+backup/
+auth.hdr
+admin_token
+key.txt
+testdata/keys/
+clients/
+
+# The image's build stage writes its own THIRD_PARTY_NOTICES (make notices
+# writes bin/, left out above); a stray copy at the root must not leak in.
+/THIRD_PARTY_NOTICES
+
+# The image's build stage writes dist/; a local build must not leak in.
+collector/browser/dist/*
+!collector/browser/dist/.gitkeep
+
+# The binary refuses stray files in the previous-minor slot.
+collector/browser/previous/.*
+collector/browser/previous/**/.*
+!collector/browser/previous/.gitkeep

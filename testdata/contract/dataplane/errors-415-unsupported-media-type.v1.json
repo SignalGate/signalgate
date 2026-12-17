@@ -1,0 +1,72 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "415 UNSUPPORTED_MEDIA_TYPE",
+  "description": "A body sent without Content-Type application/json (in any letter case, with or without parameters such as charset=utf-8): none, a form type such as curl -d sends, text/plain or a wildcard. Checked after the API key, before the body is parsed.",
+  "cases": [
+    {
+      "name": "check body with no content type",
+      "request": {
+        "authorization": "$api_key",
+        "content_type": "",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "192.0.2.10",
+          "method": "signup",
+          "timestamp": "$now"
+        }
+      },
+      "response": {
+        "status": 415,
+        "code": "UNSUPPORTED_MEDIA_TYPE"
+      }
+    },
+    {
+      "name": "check body as a form",
+      "request": {
+        "authorization": "$api_key",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "192.0.2.10",
+          "method": "signup",
+          "timestamp": "$now"
+        }
+      },
+      "response": {
+        "status": 415,
+        "code": "UNSUPPORTED_MEDIA_TYPE"
+      }
+    },
+    {
+      "name": "log body as text",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "content_type": "text/plain",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "192.0.2.10",
+          "method": "signup",
+          "timestamp": "$now"
+        }
+      },
+      "response": {
+        "status": 415,
+        "code": "UNSUPPORTED_MEDIA_TYPE"
+      }
+    }
+  ],
+  "example": {
+    "status": 415,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "UNSUPPORTED_MEDIA_TYPE",
+        "message": "send the request body with Content-Type: application/json",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

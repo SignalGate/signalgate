@@ -1,0 +1,38 @@
+{
+    "name": "signalgate/signalgate-oss",
+    "description": "PHP client for a SignalGate Open Source server: check and log against the data plane",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": ["signalgate", "bot-detection", "fraud-prevention"],
+    "require": {
+        "php": ">=8.1",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "10.5.64"
+    },
+    "suggest": {
+        "psr/log": "a PSR-3 logger (Monolog, for example) can be passed as the client's logger"
+    },
+    "autoload": {
+        "psr-4": {
+            "SignalGate\\Oss\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SignalGate\\Oss\\Tests\\": "tests/",
+            "SignalGate\\Oss\\T1\\": "tests-t1/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {},
+        "platform-check": true,
+        "notify-on-install": false
+    },
+    "extra": {
+        "signalgate-publish": false
+    }
+}

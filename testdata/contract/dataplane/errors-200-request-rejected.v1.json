@@ -1,0 +1,123 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "200 verdict, envelope_error REQUEST_REJECTED",
+  "description": "The replay guard refused the envelope: its inner ts is older than REPLAY_MAX_AGE or further ahead than REPLAY_CLOCK_SKEW, or its nonce was used before (a retried identical envelope). Sanitised to REQUEST_REJECTED. On /v1/log such an event is answered 202, counted and not stored.",
+  "cases": [
+    {
+      "name": "inner ts ten minutes old",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:expired"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "REPLAY_TIMESTAMP_EXPIRED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "REQUEST_REJECTED"
+      }
+    },
+    {
+      "name": "inner ts ten minutes ahead",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:future"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "REPLAY_TIMESTAMP_FUTURE",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "REQUEST_REJECTED"
+      }
+    },
+    {
+      "name": "an envelope used before",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:reused"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "REPLAY_NONCE_REUSED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "REQUEST_REJECTED"
+      },
+      "runs_on": [
+        "server"
+      ]
+    },
+    {
+      "name": "an envelope used before, on the log route",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:reused"
+        }
+      },
+      "response": {
+        "status": 202,
+        "raw": "REPLAY_NONCE_REUSED"
+      },
+      "runs_on": [
+        "server"
+      ]
+    },
+    {
+      "name": "an expired envelope on the log route",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:expired"
+        }
+      },
+      "response": {
+        "status": 202,
+        "raw": "REPLAY_TIMESTAMP_EXPIRED"
+      }
+    }
+  ],
+  "example": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "data": {
+        "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+        "action": "dry_run_block",
+        "processing_time_us": 1840,
+        "envelope_error": "REQUEST_REJECTED"
+      }
+    }
+  }
+}

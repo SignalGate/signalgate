@@ -1,0 +1,491 @@
+{
+  "contract": "flowspec-validate-verdicts",
+  "version": 1,
+  "description": "FlowSpec Defaults and Validate fixtures (internal/core/flowspec). Each validate_case's `spec` (or `spec_raw`, used verbatim when present) is a flow_specs.spec JSON object decoded with Decode(FlowKey{tenant_id, flow_name}, spec), which applies the defaults, then checked with Validate(Limits{RetentionDays: retention_days}); retention_days defaults to 30 when absent. `valid` is the expected verdict; an invalid case lists every expected issue as {field, issue} in order; a valid case may list `expected` values of the canonical stored spec (durations as Go duration strings). The server's admin write path and the worker's loader use this one decoder. default_rule_lifespan_cases pin 1.5 x schedule clamped to [1h, 720h]; default_wall_clock_budget_cases pin min(0.75 x schedule, schedule - 30s) clamped to [10s, 2h].",
+  "validate_cases": [
+    {
+      "name": "minimal_body_takes_every_default",
+      "tenant_id": "acme",
+      "flow_name": "minimal-body-takes-every-default",
+      "spec": {"method": "signup", "target_method": "signup_verified"},
+      "valid": true,
+      "expected": {"strategy": "eclat", "schedule": "20m0s", "wall_clock_budget": "15m0s", "included_fields": ["gpu_renderer", "hardware_concurrency", "device_memory", "webrtc_supported", "gpu_vendor", "fonts_count", "main_language", "user_agent_platform", "screen_width", "timezone", "gpu_webgl2_supported", "languages_length", "screen_height", "connection_rtt"], "rule_lifespan": "1h0m0s", "analysis_window": "96h0m0s", "conversion_threshold": 0.05, "min_num_el_in_group": 50, "max_itemset_size": 7, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "the minimal create body: every other field takes its default; a single flow with the defaults is the medium flow"
+    },
+    {
+      "name": "fully_specified_eclat",
+      "tenant_id": "acme",
+      "flow_name": "fully-specified-eclat",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true
+    },
+    {
+      "name": "schedule_derives_budget_and_lifespan",
+      "tenant_id": "acme",
+      "flow_name": "schedule-derives-budget-and-lifespan",
+      "spec": {"method": "login", "target_method": "signup_verified", "schedule": "1h"},
+      "valid": true,
+      "expected": {"schedule": "1h0m0s", "wall_clock_budget": "45m0s", "rule_lifespan": "1h30m0s"},
+      "note": "wall_clock_budget = min(0.75 x schedule, schedule - 30s) and rule_lifespan = 1.5 x schedule clamped to [1h, 30d], both derived after schedule"
+    },
+    {
+      "name": "one_minute_schedule_derives_30s_budget",
+      "tenant_id": "acme",
+      "flow_name": "one-minute-schedule-derives-30s-budget",
+      "spec": {"method": "login", "target_method": "signup_verified", "schedule": "1m"},
+      "valid": true,
+      "expected": {"wall_clock_budget": "30s", "rule_lifespan": "1h0m0s"}
+    },
+    {
+      "name": "day_schedule_budget_clamped_to_2h",
+      "tenant_id": "acme",
+      "flow_name": "day-schedule-budget-clamped-to-2h",
+      "spec": {"method": "login", "target_method": "signup_verified", "schedule": "24h"},
+      "valid": true,
+      "expected": {"wall_clock_budget": "2h0m0s", "rule_lifespan": "36h0m0s"},
+      "note": "0.75 x 24h is above the 2h budget bound, so the derived budget is clamped to it"
+    },
+    {
+      "name": "light_recipe_row",
+      "tenant_id": "acme",
+      "flow_name": "light-recipe-row",
+      "spec": {"method": "signup", "target_method": "signup_verified", "strategy": "cube", "schedule": "2m", "wall_clock_budget": "90s", "included_fields": ["gpu_renderer", "hardware_concurrency", "device_memory", "user_agent_platform", "timezone"]},
+      "valid": true,
+      "expected": {"rule_lifespan": "1h0m0s"}
+    },
+    {
+      "name": "cube_at_eight_fields",
+      "tenant_id": "acme",
+      "flow_name": "cube-at-eight-fields",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "cube", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "hardware_concurrency", "device_memory", "webrtc_supported", "gpu_vendor", "fonts_count", "main_language", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true
+    },
+    {
+      "name": "eclat_at_twenty_fields",
+      "tenant_id": "acme",
+      "flow_name": "eclat-at-twenty-fields",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["color_depth", "pixel_depth", "screen_avail_height", "screen_height", "screen_width", "cookie_enabled", "device_memory", "hardware_concurrency", "languages_length", "main_language", "max_touch_points", "user_agent_platform", "connection_downlink", "connection_effective_type", "connection_rtt", "gpu_aliased_point_size_range_max", "gpu_max_anisotropy", "gpu_max_combined_texture_image_units", "gpu_max_renderbuffer_size", "gpu_max_texture_size"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true
+    },
+    {
+      "name": "eclat_above_twenty_fields",
+      "tenant_id": "acme",
+      "flow_name": "eclat-above-twenty-fields",
+      "valid": false,
+      "issues": [{"field": "included_fields", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["color_depth", "pixel_depth", "screen_avail_height", "screen_height", "screen_width", "cookie_enabled", "device_memory", "hardware_concurrency", "languages_length", "main_language", "max_touch_points", "user_agent_platform", "connection_downlink", "connection_effective_type", "connection_rtt", "gpu_aliased_point_size_range_max", "gpu_max_anisotropy", "gpu_max_combined_texture_image_units", "gpu_max_renderbuffer_size", "gpu_max_texture_size", "gpu_max_varying_vectors"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "included_fields_null_takes_default",
+      "tenant_id": "acme",
+      "flow_name": "included-fields-null-takes-default",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": null, "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true,
+      "expected": {"included_fields": ["gpu_renderer", "hardware_concurrency", "device_memory", "webrtc_supported", "gpu_vendor", "fonts_count", "main_language", "user_agent_platform", "screen_width", "timezone", "gpu_webgl2_supported", "languages_length", "screen_height", "connection_rtt"]},
+      "note": "included_fields null counts as absent: the default set"
+    },
+    {
+      "name": "null_counts_as_absent",
+      "tenant_id": "acme",
+      "flow_name": "null-counts-as-absent",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": null, "priority": null},
+      "valid": true,
+      "expected": {"priority": 20, "action": "dry_run_block"}
+    },
+    {
+      "name": "action_block",
+      "tenant_id": "acme",
+      "flow_name": "action-block",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "block", "priority": 20},
+      "valid": true
+    },
+    {
+      "name": "bounds_inclusive_low",
+      "tenant_id": "acme",
+      "flow_name": "bounds-inclusive-low",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1m", "wall_clock_budget": "10s", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "1m", "analysis_window": "1ns", "conversion_threshold": 0, "min_num_el_in_group": 10, "max_itemset_size": 1, "max_divisions_per_field": 1, "inner_pool_size": 1, "max_num_rules_flow": 1, "max_blocked_fraction": 0.01, "action": "dry_run_block", "priority": 0},
+      "valid": true
+    },
+    {
+      "name": "bounds_inclusive_high",
+      "tenant_id": "acme",
+      "flow_name": "bounds-inclusive-high",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "24h", "wall_clock_budget": "2h", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "720h", "analysis_window": "720h", "conversion_threshold": 1, "min_num_el_in_group": 1000000, "max_itemset_size": 20, "max_divisions_per_field": 100, "inner_pool_size": 64, "max_num_rules_flow": 10000, "max_blocked_fraction": 1, "action": "dry_run_block", "priority": 1000},
+      "valid": true,
+      "retention_days": 30,
+      "note": "analysis_window at CH_RETENTION_DAYS (30 days)"
+    },
+    {
+      "name": "analysis_window_90d_without_retention",
+      "tenant_id": "acme",
+      "flow_name": "analysis-window-90d-without-retention",
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "2160h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true,
+      "retention_days": 0,
+      "note": "CH_RETENTION_DAYS=0 bounds analysis_window at 90 days"
+    },
+    {
+      "name": "method_trimmed",
+      "tenant_id": "acme",
+      "flow_name": "method-trimmed",
+      "spec": {"method": "  login  ", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "valid": true,
+      "expected": {"method": "login"},
+      "note": "method and target_method are trimmed before they are checked and stored"
+    },
+    {
+      "name": "missing_method",
+      "tenant_id": "acme",
+      "flow_name": "missing-method",
+      "valid": false,
+      "issues": [{"field": "method", "issue": "required"}],
+      "spec": {"target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "missing_target_method",
+      "tenant_id": "acme",
+      "flow_name": "missing-target-method",
+      "valid": false,
+      "issues": [{"field": "target_method", "issue": "required"}],
+      "spec": {"method": "login", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "blank_method",
+      "tenant_id": "acme",
+      "flow_name": "blank-method",
+      "valid": false,
+      "issues": [{"field": "method", "issue": "required"}],
+      "spec": {"method": "   ", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "method_equals_target",
+      "tenant_id": "acme",
+      "flow_name": "method-equals-target",
+      "valid": false,
+      "issues": [{"field": "target_method", "issue": "conflict"}],
+      "spec": {"method": "login", "target_method": "login", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "method_too_long",
+      "tenant_id": "acme",
+      "flow_name": "method-too-long",
+      "valid": false,
+      "issues": [{"field": "method", "issue": "out_of_range"}],
+      "spec": {"method": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "unknown_strategy",
+      "tenant_id": "acme",
+      "flow_name": "unknown-strategy",
+      "valid": false,
+      "issues": [{"field": "strategy", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "kmeans", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "schedule_below_1m",
+      "tenant_id": "acme",
+      "flow_name": "schedule-below-1m",
+      "valid": false,
+      "issues": [{"field": "schedule", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "59s", "wall_clock_budget": "10s", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "1h", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "schedule_above_24h",
+      "tenant_id": "acme",
+      "flow_name": "schedule-above-24h",
+      "valid": false,
+      "issues": [{"field": "schedule", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "25h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "48h", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "budget_below_10s",
+      "tenant_id": "acme",
+      "flow_name": "budget-below-10s",
+      "valid": false,
+      "issues": [{"field": "wall_clock_budget", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "9s", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "budget_above_2h",
+      "tenant_id": "acme",
+      "flow_name": "budget-above-2h",
+      "valid": false,
+      "issues": [{"field": "wall_clock_budget", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "24h", "wall_clock_budget": "2h1m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "48h", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "budget_plus_persist_reaches_schedule",
+      "tenant_id": "acme",
+      "flow_name": "budget-plus-persist-reaches-schedule",
+      "valid": false,
+      "issues": [{"field": "wall_clock_budget", "issue": "conflict"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "20m", "wall_clock_budget": "19m40s", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "wall_clock_budget + 20s must stay below schedule (equal is refused)"
+    },
+    {
+      "name": "empty_included_fields",
+      "tenant_id": "acme",
+      "flow_name": "empty-included-fields",
+      "valid": false,
+      "issues": [{"field": "included_fields", "issue": "required"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": [], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "cube_without_fields",
+      "tenant_id": "acme",
+      "flow_name": "cube-without-fields",
+      "valid": false,
+      "issues": [{"field": "included_fields", "issue": "required"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "cube", "schedule": "1h", "wall_clock_budget": "40m", "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "a cube flow gets no default field set"
+    },
+    {
+      "name": "cube_above_eight_fields",
+      "tenant_id": "acme",
+      "flow_name": "cube-above-eight-fields",
+      "valid": false,
+      "issues": [{"field": "included_fields", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "cube", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "hardware_concurrency", "device_memory", "webrtc_supported", "gpu_vendor", "fonts_count", "main_language", "user_agent_platform", "screen_width"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "field_not_minable_array",
+      "tenant_id": "acme",
+      "flow_name": "field-not-minable-array",
+      "valid": false,
+      "issues": [{"field": "included_fields[1]", "issue": "not_minable"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "languages"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "languages is a field-table row with minable false"
+    },
+    {
+      "name": "field_not_minable_unknown",
+      "tenant_id": "acme",
+      "flow_name": "field-not-minable-unknown",
+      "valid": false,
+      "issues": [{"field": "included_fields[0]", "issue": "not_minable"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["asn"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "a name that is no field-table row"
+    },
+    {
+      "name": "field_not_minable_request_field",
+      "tenant_id": "acme",
+      "flow_name": "field-not-minable-request-field",
+      "valid": false,
+      "issues": [{"field": "included_fields[0]", "issue": "not_minable"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["ip"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "ip is a request field, never minable"
+    },
+    {
+      "name": "duplicate_field",
+      "tenant_id": "acme",
+      "flow_name": "duplicate-field",
+      "valid": false,
+      "issues": [{"field": "included_fields[1]", "issue": "duplicate"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "gpu_renderer"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "rule_lifespan_below_schedule",
+      "tenant_id": "acme",
+      "flow_name": "rule-lifespan-below-schedule",
+      "valid": false,
+      "issues": [{"field": "rule_lifespan", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "59m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "rule_lifespan_above_30d",
+      "tenant_id": "acme",
+      "flow_name": "rule-lifespan-above-30d",
+      "valid": false,
+      "issues": [{"field": "rule_lifespan", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "721h", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "analysis_window_zero",
+      "tenant_id": "acme",
+      "flow_name": "analysis-window-zero",
+      "valid": false,
+      "issues": [{"field": "analysis_window", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "0s", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "analysis_window_above_retention",
+      "tenant_id": "acme",
+      "flow_name": "analysis-window-above-retention",
+      "valid": false,
+      "issues": [{"field": "analysis_window", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "721h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "retention_days": 30
+    },
+    {
+      "name": "analysis_window_above_90d_without_retention",
+      "tenant_id": "acme",
+      "flow_name": "analysis-window-above-90d-without-retention",
+      "valid": false,
+      "issues": [{"field": "analysis_window", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "2161h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "retention_days": 0
+    },
+    {
+      "name": "conversion_threshold_negative",
+      "tenant_id": "acme",
+      "flow_name": "conversion-threshold-negative",
+      "valid": false,
+      "issues": [{"field": "conversion_threshold", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": -0.1, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "conversion_threshold_above_1",
+      "tenant_id": "acme",
+      "flow_name": "conversion-threshold-above-1",
+      "valid": false,
+      "issues": [{"field": "conversion_threshold", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 1.5, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "min_num_el_in_group_below_10",
+      "tenant_id": "acme",
+      "flow_name": "min-num-el-in-group-below-10",
+      "valid": false,
+      "issues": [{"field": "min_num_el_in_group", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 9, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "max_itemset_size_above_20",
+      "tenant_id": "acme",
+      "flow_name": "max-itemset-size-above-20",
+      "valid": false,
+      "issues": [{"field": "max_itemset_size", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 21, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "max_divisions_above_100",
+      "tenant_id": "acme",
+      "flow_name": "max-divisions-above-100",
+      "valid": false,
+      "issues": [{"field": "max_divisions_per_field", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 101, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "inner_pool_above_64",
+      "tenant_id": "acme",
+      "flow_name": "inner-pool-above-64",
+      "valid": false,
+      "issues": [{"field": "inner_pool_size", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 65, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "max_num_rules_above_10000",
+      "tenant_id": "acme",
+      "flow_name": "max-num-rules-above-10000",
+      "valid": false,
+      "issues": [{"field": "max_num_rules_flow", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 10001, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "max_blocked_fraction_below",
+      "tenant_id": "acme",
+      "flow_name": "max-blocked-fraction-below",
+      "valid": false,
+      "issues": [{"field": "max_blocked_fraction", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.009, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "action_allow",
+      "tenant_id": "acme",
+      "flow_name": "action-allow",
+      "valid": false,
+      "issues": [{"field": "action", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "allow", "priority": 20},
+      "note": "a flow mines block or dry_run_block rules only; allow is a rule action, not a flow action"
+    },
+    {
+      "name": "action_notify",
+      "tenant_id": "acme",
+      "flow_name": "action-notify",
+      "valid": false,
+      "issues": [{"field": "action", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "notify", "priority": 20},
+      "note": "notify is not an action"
+    },
+    {
+      "name": "priority_above_1000",
+      "tenant_id": "acme",
+      "flow_name": "priority-above-1000",
+      "valid": false,
+      "issues": [{"field": "priority", "issue": "out_of_range"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 1001}
+    },
+    {
+      "name": "malformed_duration",
+      "tenant_id": "acme",
+      "flow_name": "malformed-duration",
+      "valid": false,
+      "issues": [{"field": "analysis_window", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "1 day", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "durations are Go time.ParseDuration literals (\"24h\", \"5m\"), not human text"
+    },
+    {
+      "name": "duration_as_number",
+      "tenant_id": "acme",
+      "flow_name": "duration-as-number",
+      "valid": false,
+      "issues": [{"field": "schedule", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": 1200, "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20}
+    },
+    {
+      "name": "integer_as_float",
+      "tenant_id": "acme",
+      "flow_name": "integer-as-float",
+      "valid": false,
+      "issues": [{"field": "priority", "issue": "invalid"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20.5}
+    },
+    {
+      "name": "unknown_key",
+      "tenant_id": "acme",
+      "flow_name": "unknown-key",
+      "valid": false,
+      "issues": [{"field": "heavy", "issue": "unknown_field"}],
+      "spec": {"method": "login", "target_method": "signup_verified", "strategy": "eclat", "schedule": "1h", "wall_clock_budget": "40m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 4, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20, "heavy": false},
+      "note": "a key the spec does not have is refused, so a misspelt key never silently takes its default"
+    },
+    {
+      "name": "several_issues_in_field_order",
+      "tenant_id": "acme",
+      "flow_name": "several-issues-in-field-order",
+      "valid": false,
+      "issues": [{"field": "method", "issue": "required"}, {"field": "wall_clock_budget", "issue": "conflict"}, {"field": "max_itemset_size", "issue": "out_of_range"}],
+      "spec": {"target_method": "signup_verified", "strategy": "eclat", "schedule": "2m", "wall_clock_budget": "2m", "included_fields": ["gpu_renderer", "user_agent_platform"], "rule_lifespan": "90m", "analysis_window": "96h", "conversion_threshold": 0.01, "min_num_el_in_group": 50, "max_itemset_size": 0, "max_divisions_per_field": 100, "inner_pool_size": 4, "max_num_rules_flow": 1000, "max_blocked_fraction": 0.2, "action": "dry_run_block", "priority": 20},
+      "note": "every issue is reported, in field order"
+    },
+    {
+      "name": "not_an_object",
+      "tenant_id": "acme",
+      "flow_name": "not-an-object",
+      "valid": false,
+      "issues": [{"field": "", "issue": "malformed"}],
+      "spec_raw": "[1, 2]"
+    },
+    {
+      "name": "malformed_json",
+      "tenant_id": "acme",
+      "flow_name": "malformed-json",
+      "valid": false,
+      "issues": [{"field": "", "issue": "malformed"}],
+      "spec_raw": "{\"method\": "
+    }
+  ],
+  "default_rule_lifespan_cases": [
+    {"schedule": "1m", "expected": "1h0m0s", "note": "1.5 x 1m clamped up to the 1h floor"},
+    {"schedule": "40m", "expected": "1h0m0s", "note": "1.5 x 40m is exactly the 1h floor"},
+    {"schedule": "1h", "expected": "1h30m0s"},
+    {"schedule": "24h", "expected": "36h0m0s", "note": "the longest schedule"},
+    {"schedule": "500h", "expected": "720h0m0s", "note": "clamped to the 30d ceiling (a pure-function case; 500h exceeds the schedule bound)"}
+  ],
+  "default_wall_clock_budget_cases": [
+    {"schedule": "1m", "expected": "30s", "note": "schedule - 30s is the smaller term"},
+    {"schedule": "2m", "expected": "1m30s", "note": "both terms are 90s"},
+    {"schedule": "20m", "expected": "15m0s", "note": "the default schedule gives 15m"},
+    {"schedule": "1h", "expected": "45m0s"},
+    {"schedule": "24h", "expected": "2h0m0s", "note": "clamped to the 2h budget bound"}
+  ]
+}

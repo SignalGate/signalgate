@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The T1 runner: every scenario of t1-scenarios.v1.json against a real
+       signalgate serve, started by the repository's T1 harness (make
+       test-clients-t1). It is no test project, so the client's own suite
+       never runs it; it shares the suite's strict fixture reader. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>SignalGate.Oss.T1</AssemblyName>
+    <RootNamespace>SignalGate.Oss.T1</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../SignalGate.Oss.Tests/Support/Fixtures.cs" Link="Support/Fixtures.cs" />
+    <Compile Include="../SignalGate.Oss.Tests/Support/CaptureLogger.cs" Link="Support/CaptureLogger.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/SignalGate.Oss/SignalGate.Oss.csproj" />
+  </ItemGroup>
+
+</Project>

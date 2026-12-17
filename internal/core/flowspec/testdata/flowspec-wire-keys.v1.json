@@ -1,0 +1,33 @@
+{
+  "contract": "flowspec-wire-keys",
+  "version": 1,
+  "description": "Key set of the stored flow_specs.spec JSON object: exactly the keys Canonical writes, in its order, and the only keys ParsePartial accepts (internal/core/flowspec). Any other key is refused with issue unknown_field, so a producer and a reader cannot silently disagree, and a misspelt key never takes its default without an error.",
+  "keys": [
+    "name",
+    "tenant_id",
+    "method",
+    "target_method",
+    "strategy",
+    "schedule",
+    "wall_clock_budget",
+    "included_fields",
+    "rule_lifespan",
+    "analysis_window",
+    "conversion_threshold",
+    "min_num_el_in_group",
+    "max_itemset_size",
+    "max_divisions_per_field",
+    "inner_pool_size",
+    "max_num_rules_flow",
+    "max_blocked_fraction",
+    "action",
+    "priority"
+  ],
+  "notes": {
+    "name_and_tenant_id": "written by Canonical for readability; on read the row's (tenant_id, name) key columns win over the JSON values",
+    "duration_keys": "schedule, wall_clock_budget, rule_lifespan and analysis_window are Go time.ParseDuration strings",
+    "optional_keys": "every key is optional on write and JSON null counts as absent: an absent key takes its default (Defaults); the stored form always carries every key",
+    "included_fields_values": "values are minable rows of the field table (internal/core/fields); a cube flow lists 1 to 8, any other 1 to 20",
+    "removed": "the reserved key heavy is gone; a spec that still carries it is refused"
+  }
+}

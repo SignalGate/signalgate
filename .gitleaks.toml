@@ -1,0 +1,74 @@
+# gitleaks configuration for the CI disclosure job: gitleaks' default rules
+# plus this project's credentials. Written for gitleaks 8.29 or later: the
+# [[allowlists]] form with targetRules came in 8.25, but before 8.29 gitleaks
+# ignored every targetRules allowlist of a configuration with [extend]
+# (gitleaks PR #1592). The private-key rule's own allowlist below repeats
+# the test key's path, so the key passes on those releases too. The
+# repository's own scan, `make scan` (internal/disclosure), also verifies a
+# credential's checksum, which a regular expression cannot;
+# internal/disclosure's tests check this file against the tree.
+
+title = "SignalGate Open Source"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "signalgate-credential"
+description = "A SignalGate admin token (sga_) or API key (sgk_): the prefix and 48 base64url characters"
+regex = '''sg[ak]_[A-Za-z0-9_-]{48}'''
+keywords = ["sga_", "sgk_"]
+
+# gitleaks' generic-api-key rule, extended (its own allowlists stay), with
+# the test fixtures it takes for a key. These are rule allowlists, not
+# targetRules [[allowlists]], so that internal/disclosure's test still finds
+# exactly two of those.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "The Go names of the apitest scenario directives that clientfixtures_test.go compared with s.APIKey until the server stopped checking the client fixtures against themselves: the history holds those comparisons, the tree does not, and a push to main scans the whole history"
+regexes = ['''^apitest\.T1(?:Unknown)?APIKey$''']
+
+[[rules.allowlists]]
+description = "The Node client's redaction tests' sentinel key, a phrase that says what it is"
+condition = "AND"
+paths = ['''^clients/node/test/redaction\.test\.ts$''']
+regexes = ['''^sgk_raw-key-that-must-never-be-logged-[0-9a-z]{6}$''']
+
+[[rules.allowlists]]
+description = "The tokenizer test's base64-run probe (the letters A to P, base64-encoded)"
+condition = "AND"
+paths = ['''^internal/disclosure/tokenize_test\.go$''']
+regexTarget = "match"
+regexes = ['''^key=[A-Za-z0-9+/]{22}==;$''']
+
+[[rules.allowlists]]
+description = "The byte-order-mark test's stand-in passwords for DB_PASSWORD_FILE, CH_PASSWORD_FILE and REDIS_PASSWORD_FILE"
+condition = "AND"
+paths = ['''^internal/config/config_test\.go$''']
+regexes = ['''^s3cret-(?:db|ch|vk)-1234$''']
+
+# gitleaks' private-key rule, extended the same way, with the test key's
+# path: the targetRules allowlist at the end says the same, and this one
+# holds whether or not a release attaches targetRules under [extend].
+[[rules]]
+id = "private-key"
+
+[[rules.allowlists]]
+description = "The test-only envelope keypair (the targetRules allowlist below gives the reason)"
+paths = ['''^testdata/keys/1cb2c0269a063adc\.pem$''']
+
+[[allowlists]]
+description = "The documented example credentials (refused by the server in every mode) and the full-length placeholder with no valid checksum"
+regexTarget = "match"
+regexes = [
+  '''sga_EXAMPLE-admin-token-not-a-secret-EXAMPLE--CTmPjQ''',
+  '''sgk_EXAMPLE-api-key-not-a-secret-EXAMPLE------ASomUz''',
+  '''sg[ak]_A{48}''',
+]
+
+[[allowlists]]
+description = "The test-only envelope keypair: public, made for the tests, and refused by every keyring the server loads"
+targetRules = ["private-key"]
+paths = ['''^testdata/keys/1cb2c0269a063adc\.pem$''']

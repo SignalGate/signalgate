@@ -1,0 +1,332 @@
+# SignalGate Open Source: the whole stack on one host.
+#
+#   docker compose up -d --wait                      # start (first run: secrets, migrations, tenant "default")
+#   docker compose run --rm cli credentials show     # the API key, admin URL and collector config
+#   docker compose run --rm demo                     # watch it block a synthetic device farm
+#
+# Every SignalGate service runs the same image with a different
+# subcommand. `secrets` and `init` are one-shots that run on every `up`
+# and change nothing once the deployment exists. `cli`, `keys`, `doctor`
+# and `demo` run on demand (`docker compose run --rm <service> ...`); their
+# profiles keep `up` from starting them.
+#
+# Only the server publishes ports, on the host's loopback by default: the
+# data plane on ${SG_BIND:-127.0.0.1}:${SG_PORT:-8080} and the admin plane on
+# 127.0.0.1:${SG_ADMIN_PORT:-8081} only. The metrics port (9090) is never
+# published. Settings you may change are in .env.example; copy it to .env.
+
+name: signalgate
+
+# The one image of every SignalGate service.
+x-signalgate-image: &signalgate-image ${SG_IMAGE:-ghcr.io/signalgate/signalgate:0.1.0}
+
+# The data URL browsers and backends use: the base_url init writes to
+# credentials.json, and the base of the collector's script tag.
+x-public-url: &public-url ${SIGNALGATE_PUBLIC_URL:-http://localhost:${SG_PORT:-8080}}
+
+# Where init, the server and the worker find Postgres, ClickHouse and
+# Valkey, and the password files the secrets step wrote. Passwords are only
+# ever read from these files; never set DB_PASSWORD, CH_PASSWORD or
+# REDIS_PASSWORD as well.
+x-datastores: &datastores
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: signalgate
+  DB_USER: signalgate
+  DB_SSL_MODE: disable
+  DB_PASSWORD_FILE: /var/lib/signalgate/db/pg_password
+  CH_HOST: clickhouse
+  CH_PORT: "9000"
+  CH_DATABASE: signalgate
+  CH_USER: signalgate
+  CH_PASSWORD_FILE: /var/lib/signalgate/db/ch_password
+  REDIS_HOST: valkey
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD_FILE: /var/lib/signalgate/db/valkey_password
+  # One value for init (which sets the ClickHouse TTL), the server (which
+  # checks it) and the worker (which bounds each flow's analysis_window).
+  CH_RETENTION_DAYS: ${CH_RETENTION_DAYS:-30}
+
+# What the on-demand tools talk to, inside the network, and the command
+# their hints print before an admin command.
+x-tools-env: &tools-env
+  SIGNALGATE_URL: http://server:8080
+  SIGNALGATE_ADMIN_URL: http://server:8081
+  SIGNALGATE_ADMIN_TOKEN_FILE: /var/lib/signalgate/app/admin_token
+  SIGNALGATE_CLI_COMMAND: docker compose run --rm cli
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 10s
+  retries: 6
+  start_period: 120s
+  start_interval: 1s
+
+services:
+  # Writes every secret that is missing (the database and Valkey passwords,
+  # valkey.conf, the admin token, the first RSA key) and keeps every one
+  # that exists. Runs as root so that it can give the files their owners.
+  # `docker compose run --rm secrets --rotate-admin-token` draws a new admin
+  # token (then `docker compose restart server`).
+  secrets:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "bootstrap", "secrets"]
+    user: "0"
+    restart: "no"
+    network_mode: none
+    volumes:
+      - sg-db-secrets:/var/lib/signalgate/db
+      - sg-app-secrets:/var/lib/signalgate/app
+      - sg-keyring:/var/lib/signalgate/keyring
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: signalgate
+      POSTGRES_DB: signalgate
+      POSTGRES_PASSWORD_FILE: /run/sg-db/pg_password
+    volumes:
+      - sg-pg-data:/var/lib/postgresql/data
+      - sg-db-secrets:/run/sg-db:ro
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "signalgate", "-d", "signalgate"]
+    mem_limit: 256m
+
+  # Holds only replay nonces, each with a TTL: no persistence (save "" in
+  # the generated valkey.conf) and no volume. valkey.conf's maxmemory 160mb
+  # leaves the process and its fragmentation room under the 256m limit.
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    command: ["valkey-server", "/run/sg-db/valkey.conf"]
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    volumes:
+      - sg-db-secrets:/run/sg-db:ro
+    healthcheck:
+      <<: *healthcheck
+      # The password goes through the environment, never the command line.
+      test: ["CMD", "sh", "-c", "REDISCLI_AUTH=\"$$(cat /run/sg-db/valkey_password)\" valkey-cli ping | grep -qx PONG"]
+    mem_limit: 256m
+
+  clickhouse:
+    image: ${CH_IMAGE:-clickhouse/clickhouse-server:25.8}
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      CLICKHOUSE_USER: signalgate
+      CLICKHOUSE_PASSWORD_FILE: /run/sg-db/ch_password
+    volumes:
+      - sg-ch-data:/var/lib/clickhouse
+      - sg-db-secrets:/run/sg-db:ro
+    configs:
+      - source: clickhouse-low-resource
+        target: /etc/clickhouse-server/config.d/low-resource.xml
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8123/ping"]
+    mem_limit: ${SG_CH_MEM_LIMIT:-2g}
+
+  # Applies the Postgres and ClickHouse migrations and, on a new database,
+  # creates the tenant "default" with one API key and writes
+  # credentials.json. It prints the next steps (docker compose logs init).
+  init:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "bootstrap", "init"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment:
+      <<: *datastores
+      # Lowering CH_RETENTION_DAYS deletes older rows: init refuses it unless
+      # this is true for that one run.
+      CH_RETENTION_ALLOW_SHRINK: ${CH_RETENTION_ALLOW_SHRINK:-false}
+      SIGNALGATE_RSA_KEYS_DIR: /var/lib/signalgate/keyring
+      SIGNALGATE_CREDENTIALS_FILE: /var/lib/signalgate/app/credentials.json
+      SIGNALGATE_PUBLIC_URL: *public-url
+      SIGNALGATE_PUBLIC_ADMIN_URL: ${SIGNALGATE_PUBLIC_ADMIN_URL:-http://127.0.0.1:${SG_ADMIN_PORT:-8081}}
+    volumes:
+      - sg-db-secrets:/var/lib/signalgate/db:ro
+      - sg-app-secrets:/var/lib/signalgate/app
+      - sg-keyring:/var/lib/signalgate/keyring:ro
+
+  # A container binds all its interfaces for port publishing and in-network
+  # scraping, so the admin and ops listeners need the remote flag here; the
+  # admin port is published on the host's loopback only.
+  server:
+    image: *signalgate-image
+    command: ["serve"]
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    environment:
+      <<: *datastores
+      SIGNALGATE_ADDR: ":8080"
+      SIGNALGATE_ADMIN_ADDR: ":8081"
+      OPS_ADDR: ":9090"
+      SIGNALGATE_ADMIN_ALLOW_REMOTE: "true"
+      SIGNALGATE_ADMIN_TOKEN_FILE: /var/lib/signalgate/app/admin_token
+      SIGNALGATE_RSA_KEYS_DIR: /var/lib/signalgate/keyring
+      SIGNALGATE_PUBLIC_URL: *public-url
+      GOMEMLIMIT: ${SG_SERVER_GOMEMLIMIT:-400MiB}
+    ports:
+      - "${SG_BIND:-127.0.0.1}:${SG_PORT:-8080}:8080"
+      - "127.0.0.1:${SG_ADMIN_PORT:-8081}:8081"
+    volumes:
+      - sg-db-secrets:/var/lib/signalgate/db:ro
+      - sg-app-secrets:/var/lib/signalgate/app:ro
+      - sg-keyring:/var/lib/signalgate/keyring:ro
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/usr/local/bin/signalgate", "healthcheck"]
+    # Time to finish requests (10s) and drain the event sink (5s) on stop.
+    stop_grace_period: 30s
+    mem_limit: ${SG_SERVER_MEM_LIMIT:-512m}
+
+  # Mines rules from the logged events. GOMEMLIMIT (about 80% of the memory
+  # limit) also sizes the largest event load it holds in memory.
+  worker:
+    image: *signalgate-image
+    command: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      <<: *datastores
+      OPS_ADDR: ":9090"
+      SIGNALGATE_ADMIN_ALLOW_REMOTE: "true"
+      MAX_CONCURRENT_MINES: "2"
+      GOMEMLIMIT: ${SG_WORKER_GOMEMLIMIT:-1200MiB}
+    volumes:
+      - sg-db-secrets:/var/lib/signalgate/db:ro
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/usr/local/bin/signalgate", "healthcheck", "worker"]
+    stop_grace_period: 30s
+    mem_limit: ${SG_WORKER_MEM_LIMIT:-1536m}
+
+  # `docker compose run --rm cli <command>`: signalgate admin, e.g.
+  # `credentials show`, `protect --method ... --target ...`.
+  cli:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "admin"]
+    profiles: [tools]
+    environment:
+      <<: *tools-env
+      SIGNALGATE_CREDENTIALS_FILE: /var/lib/signalgate/app/credentials.json
+    volumes:
+      - sg-app-secrets:/var/lib/signalgate/app
+
+  # `docker compose run --rm keys rotate | retire <kid> | list`, then
+  # `docker compose kill -s HUP server` to reload the server's keyring.
+  keys:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "keys"]
+    profiles: [tools]
+    environment:
+      <<: *tools-env
+      SIGNALGATE_RSA_KEYS_DIR: /var/lib/signalgate/keyring
+    volumes:
+      - sg-keyring:/var/lib/signalgate/keyring
+      - sg-app-secrets:/var/lib/signalgate/app:ro
+
+  # `docker compose run --rm doctor [--strict] [-o json]`: checks the running
+  # stack and prints a fix for each finding. It reads the keyring volume by
+  # file names only, and takes the tenant and API key of its round trip from
+  # credentials.json.
+  doctor:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "doctor"]
+    profiles: [tools]
+    environment:
+      <<: *tools-env
+      SIGNALGATE_CREDENTIALS_FILE: /var/lib/signalgate/app/credentials.json
+      SIGNALGATE_RSA_KEYS_DIR: /var/lib/signalgate/keyring
+      SIGNALGATE_WORKER_OPS_URL: http://worker:9090
+    volumes:
+      - sg-app-secrets:/var/lib/signalgate/app:ro
+      - sg-keyring:/var/lib/signalgate/keyring:ro
+
+  # `docker compose run --rm demo [--assert] [--keep]`: a throwaway tenant,
+  # synthetic humans and bots, a mined rule, two verdicts.
+  demo:
+    image: *signalgate-image
+    entrypoint: ["/usr/local/bin/signalgate", "demo"]
+    profiles: [demo]
+    environment:
+      <<: *tools-env
+    volumes:
+      - sg-app-secrets:/var/lib/signalgate/app:ro
+
+volumes:
+  # Secrets: the database and Valkey passwords and valkey.conf; the admin
+  # token and credentials.json; the RSA keyring. Back them up with the data.
+  sg-db-secrets:
+  sg-app-secrets:
+  sg-keyring:
+  # Data.
+  sg-pg-data:
+  sg-ch-data:
+
+networks:
+  # A containerised app joins this network as an external one and calls
+  # http://server:8080.
+  default:
+    name: signalgate
+
+configs:
+  # ClickHouse on a small host: memory capped at 75% of the container's,
+  # small caches, IPv4 only, warnings to the console, no system log tables.
+  clickhouse-low-resource:
+    content: |
+      <clickhouse>
+        <listen_host replace="replace">0.0.0.0</listen_host>
+        <logger>
+          <level>warning</level>
+          <console>1</console>
+          <log remove="1"/>
+          <errorlog remove="1"/>
+        </logger>
+        <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
+        <mark_cache_size>268435456</mark_cache_size>
+        <index_mark_cache_size>67108864</index_mark_cache_size>
+        <uncompressed_cache_size>16777216</uncompressed_cache_size>
+        <asynchronous_insert_log remove="1"/>
+        <asynchronous_metric_log remove="1"/>
+        <backup_log remove="1"/>
+        <blob_storage_log remove="1"/>
+        <crash_log remove="1"/>
+        <error_log remove="1"/>
+        <latency_log remove="1"/>
+        <metric_log remove="1"/>
+        <opentelemetry_span_log remove="1"/>
+        <part_log remove="1"/>
+        <processors_profile_log remove="1"/>
+        <query_log remove="1"/>
+        <query_metric_log remove="1"/>
+        <query_thread_log remove="1"/>
+        <query_views_log remove="1"/>
+        <s3queue_log remove="1"/>
+        <session_log remove="1"/>
+        <text_log remove="1"/>
+        <trace_log remove="1"/>
+      </clickhouse>

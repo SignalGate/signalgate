@@ -1,0 +1,40 @@
+{
+  "contract": "rule-invalidation-grammar",
+  "version": 1,
+  "description": "Grammar of the rule_invalidation Pub/Sub channel. The worker publishes after it commits rule changes; the server's rule sync subscribes. Subscriber semantics: the exact message \"*\" is a full reload; otherwise SplitN(msg, \":\", 2) with two parts is a partial reload of (tenant=parts[0], method=parts[1]); anything else is ignored. Publishers send \"*\" for a full reload, never tenant \"*\" with an empty method (see the *: case).",
+  "channel": "rule_invalidation",
+  "full_reload_message": "*",
+  "cases": [
+    {
+      "message": "acme:login",
+      "kind": "partial",
+      "tenant": "acme",
+      "method": "login",
+      "note": "standard per-partition invalidation, published as tenant + \":\" + method after each committed upsert"
+    },
+    {
+      "message": "*",
+      "kind": "full_reload",
+      "note": "exact-match full reload; the only message that triggers one"
+    },
+    {
+      "message": "*:",
+      "kind": "partial",
+      "tenant": "*",
+      "method": "",
+      "note": "a partial reload of a tenant named \"*\" with method \"\": not a full reload, because the full-reload check is an exact match on \"*\""
+    },
+    {
+      "message": "a:b:c",
+      "kind": "partial",
+      "tenant": "a",
+      "method": "b:c",
+      "note": "SplitN(msg, \":\", 2): everything after the first colon is the method; a method may contain colons, a tenant id may not"
+    },
+    {
+      "message": "acme",
+      "kind": "ignored",
+      "note": "no colon and not \"*\": the subscriber drops the message"
+    }
+  ]
+}

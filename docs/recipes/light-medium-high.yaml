@@ -1,0 +1,94 @@
+# Recommended setup to protect one step: three flows on the same method and
+# target_method pair, at one priority and with one action, that differ only
+# in how fast and how wide they look. The command that uses it is protect,
+# the standard setup:
+#
+#   signalgate admin protect --method M --target T
+#
+# (flows apply --recipe light-medium-high creates the same three flows).
+#
+#   light   cube   every 2m,  budget 90s, 5 fields   reacts within minutes on
+#                                                    a coarse field set
+#   medium  eclat  every 20m, budget 15m, 14 fields  the single-flow defaults
+#   high    eclat  every 1h,  budget 40m, 20 fields  the widest, slowest look
+#
+# The field sets nest: light within medium within high. Every flow-spec key a
+# flow leaves out takes its default, the same for all three: rule_lifespan is
+# 1.5 x schedule clamped to [1h, 30d] (1h, 1h and 1h30m here), action
+# dry_run_block (shadow mode: verdicts are recorded, nothing is blocked until
+# you switch the three flows to block), priority 20, analysis_window 96h,
+# conversion_threshold 0.05, min_num_el_in_group 50, max_blocked_fraction
+# 0.2. Each row stays inside the flow-spec bounds: cube lists at most 8
+# fields, and wall_clock_budget + 20s stays below schedule.
+#
+# Expanding the recipe for a method and a target_method gives three ordinary
+# flow create bodies, named <prefix>-light, <prefix>-medium and <prefix>-high
+# (the prefix defaults to the method). Their rules coexist under their own
+# source_flow; at equal priority with one shared action, a match from any of
+# them decides. Light's cube rules are the coarsest: the per-flow
+# blast-radius guard and shadow mode catch an over-broad one before you go
+# live. A single flow with every default is the minimal alternative; its
+# defaults equal the medium flow.
+name: light-medium-high
+version: 1
+description: >-
+  Three flows on one method and target_method pair: a fast, coarse cube flow
+  and two wider eclat flows, at one priority and one action.
+flows:
+  - suffix: light
+    spec:
+      strategy: cube
+      schedule: 2m
+      wall_clock_budget: 90s
+      included_fields:
+        - gpu_renderer
+        - hardware_concurrency
+        - device_memory
+        - user_agent_platform
+        - timezone
+  - suffix: medium
+    spec:
+      strategy: eclat
+      schedule: 20m
+      wall_clock_budget: 15m
+      included_fields:
+        - gpu_renderer
+        - hardware_concurrency
+        - device_memory
+        - user_agent_platform
+        - timezone
+        - webrtc_supported
+        - gpu_vendor
+        - fonts_count
+        - main_language
+        - screen_width
+        - gpu_webgl2_supported
+        - languages_length
+        - screen_height
+        - connection_rtt
+  - suffix: high
+    spec:
+      strategy: eclat
+      schedule: 1h
+      wall_clock_budget: 40m
+      included_fields:
+        - gpu_renderer
+        - hardware_concurrency
+        - device_memory
+        - user_agent_platform
+        - timezone
+        - webrtc_supported
+        - gpu_vendor
+        - fonts_count
+        - main_language
+        - screen_width
+        - gpu_webgl2_supported
+        - languages_length
+        - screen_height
+        - connection_rtt
+        - battery_charging
+        - color_depth
+        - max_touch_points
+        - ua_data_platform
+        - cookie_enabled
+        - connection_effective_type

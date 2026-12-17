@@ -1,0 +1,25 @@
+# golangci-lint v2, run by `make lint` (CI's fmt-vet-lint job) at the
+# version the Makefile pins. It enables the correctness linters alone: go
+# vet's analyzers, staticcheck's SA checks and ineffassign, plus
+# nolintlint, so every //nolint names its linter and says why. The style
+# and error-handling linters are left off for now.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - ineffassign
+    - nolintlint
+  settings:
+    staticcheck:
+      checks:
+        - "SA*"
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,74 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "401 UNAUTHORIZED",
+  "description": "No usable API key. One status and one message for a missing or non-Bearer header and for an unknown, revoked or expired key or a deleted tenant; the reason goes to the server log only. A value that is not an sgk_ key of this server gets the hint of the integration-bearer-not-sgk fixture.",
+  "cases": [
+    {
+      "name": "no Authorization header",
+      "request": {
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "Invalid API key"
+      }
+    },
+    {
+      "name": "basic scheme",
+      "request": {
+        "authorization": "Basic dXNlcjpwYXNz",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "Invalid API key"
+      }
+    },
+    {
+      "name": "a key this server never issued",
+      "request": {
+        "authorization": "$unknown_api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:valid"
+        }
+      },
+      "response": {
+        "status": 401,
+        "code": "UNAUTHORIZED",
+        "message": "Invalid API key"
+      }
+    }
+  ],
+  "example": {
+    "status": 401,
+    "body": {
+      "ok": false,
+      "error": {
+        "code": "UNAUTHORIZED",
+        "message": "Invalid API key",
+        "request_id": "example-request-id"
+      }
+    }
+  }
+}

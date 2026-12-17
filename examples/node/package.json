@@ -1,0 +1,15 @@
+{
+  "name": "signalgate-oss-example-node",
+  "private": true,
+  "description": "Signup and OTP handlers with the SignalGate Open Source Node client",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@signalgate/oss-node": "file:../../clients/node"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "data-plane errors",
+  "row": "200 verdict, envelope_error INVALID_PAYLOAD",
+  "description": "An envelope with the sgo1 tag that does not decode or decrypt: base64url or size bounds, RSA unwrap, GCM open, inflate bound, inner JSON or the field allowlist. Sanitised to INVALID_PAYLOAD; the raw ENVELOPE_* code goes to the log, the metric and the stored row.",
+  "cases": [
+    {
+      "name": "not base64url after the tag",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "sgo1.not*base64url"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_BASE64_INVALID",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "INVALID_PAYLOAD"
+      }
+    },
+    {
+      "name": "shorter than a header and a tag",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "sgo1.AAAA"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_TOO_SHORT",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "INVALID_PAYLOAD"
+      }
+    },
+    {
+      "name": "one ciphertext byte changed",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:tampered"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_DECRYPT_FAILED",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "INVALID_PAYLOAD"
+      }
+    },
+    {
+      "name": "tampered on the log route",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/log",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:tampered"
+        }
+      },
+      "response": {
+        "status": 202,
+        "raw": "ENVELOPE_DECRYPT_FAILED"
+      }
+    }
+  ],
+  "example": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "data": {
+        "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+        "action": "dry_run_block",
+        "processing_time_us": 1840,
+        "envelope_error": "INVALID_PAYLOAD"
+      }
+    }
+  }
+}

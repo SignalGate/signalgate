@@ -1,0 +1,21 @@
+{
+  "//": "The compile-only check of examples/nextjs (make check-examples): the browser collector's and the Node client's sources stand in for the packages, react.d.ts for React and for next/server's connection(), and nextjs-route.ts checks the route against the handler signature Next.js calls, written without next/server. tsc and @types/node come from clients/node/node_modules, so nothing is installed under examples/.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "jsx": "preserve",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "typeRoots": ["../../clients/node/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@signalgate/oss-browser": ["../../collector/browser/src/index.ts"],
+      "@signalgate/oss-node": ["../../clients/node/src/index.ts"]
+    }
+  },
+  "files": ["react.d.ts", "nextjs-route.ts", "../nextjs/SignupForm.tsx", "../nextjs/page.tsx", "../nextjs/route.ts"]
+}

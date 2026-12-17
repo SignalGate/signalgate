@@ -1,0 +1,34 @@
+# The tests' own relaxations of the analyzers.
+[*.cs]
+# Test names and helpers are public for xunit; an executable's types need not be internal.
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA1707.severity = none
+# Tests await on xunit's context.
+dotnet_diagnostic.CA2007.severity = none
+# Tests read localised and fixed text alike.
+dotnet_diagnostic.CA1303.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1307.severity = none
+dotnet_diagnostic.CA1309.severity = none
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1311.severity = none
+# A test catches what it provokes.
+dotnet_diagnostic.CA1031.severity = none
+# Fixture types and their records.
+dotnet_diagnostic.CA1002.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1819.severity = none
+dotnet_diagnostic.CA1024.severity = none
+dotnet_diagnostic.CA1034.severity = none
+dotnet_diagnostic.CA1812.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA5394.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1508.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CA1063.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.CA1001.severity = none
+# Tests pass no cancellation token of their own.
+dotnet_diagnostic.xUnit1051.severity = none

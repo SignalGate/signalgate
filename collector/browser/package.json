@@ -1,0 +1,58 @@
+{
+  "name": "@signalgate/oss-browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "SignalGate Open Source browser collector: reads device signals in the page and seals them into an sgo1 envelope",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SignalGate/signalgate.git",
+    "directory": "collector/browser"
+  },
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": {
+        "import": "./dist/index.d.mts",
+        "require": "./dist/index.d.ts"
+      },
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "unpkg": "dist/index.iife.js",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "!dist/.gitkeep",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:browser": "vitest run --config tests-browser/vitest.config.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "vectors": "SG_WRITE_COLLECTOR_VECTORS=1 vitest run tests/cross-language.test.ts"
+  },
+  "//": "overrides: GHSA-g7r4-m6w7-qqqr — esbuild 0.27.3-0.28.0 allows arbitrary file read via its dev server; tsup accepts ^0.27.0, so every esbuild in the tree follows the direct devDependency (>= 0.28.1; kept direct so the override applies to tsup's esbuild)",
+  "overrides": {
+    "esbuild": "$esbuild"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "esbuild": "^0.28.1",
+    "jsdom": "^26.0.0",
+    "playwright-core": "^1.65.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^3.1.0"
+  }
+}

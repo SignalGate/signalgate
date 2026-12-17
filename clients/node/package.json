@@ -1,0 +1,60 @@
+{
+  "name": "@signalgate/oss-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Node.js client for a SignalGate Open Source server: a thin HTTP client for /v1/check and /v1/log",
+  "license": "Apache-2.0",
+  "author": "SignalGate",
+  "homepage": "https://github.com/SignalGate/signalgate/tree/main/clients/node",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SignalGate/signalgate.git",
+    "directory": "clients/node"
+  },
+  "bugs": {
+    "url": "https://github.com/SignalGate/signalgate/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && tsup src/index.ts --format esm,cjs --dts --clean",
+    "test": "vitest run",
+    "prepublishOnly": "npm test && npm run build"
+  },
+  "keywords": [
+    "signalgate",
+    "signalgate-oss",
+    "fraud-detection",
+    "fingerprint",
+    "client"
+  ],
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^2.0.0"
+  }
+}

@@ -1,0 +1,520 @@
+# One lockstep release from one vX.Y.Z tag: every artifact at that version,
+# in this order:
+#
+#   1. parity: the release gate (make release-check);
+#   2. binaries: GoReleaser's binaries, archives and checksums, then the
+#      linux/amd64 binary's `version --require-collector`, and every
+#      package (make release-packages): the npm tarballs, the Python sdist
+#      and wheel, the Java client's jar, sources jar, javadoc jar and pom,
+#      and the .NET client's package;
+#   3. image: the multi-arch image from the Dockerfile, with SBOM and
+#      provenance, signed keyless with cosign;
+#   4. npm: @signalgate/oss-browser and @signalgate/oss-node, the tarballs
+#      the binaries job packed: a final release under npm's default
+#      dist-tag latest, a pre-release under next;
+#   5. pypi: signalgate-oss, the dists the binaries job built;
+#   6. maven: ai.signalgate:signalgate-oss, the files the binaries job
+#      built, signed, bundled and uploaded to Maven Central by
+#      scripts/maven-central.sh, which waits until Central has published
+#      them;
+#   7. nuget: SignalGate.Oss, the package the binaries job packed, pushed
+#      to nuget.org with the short-lived key its trusted publishing (OIDC)
+#      gives;
+#   8. php-mirror: clients/php of the release commit, pushed to the main of
+#      the mirror repository SignalGate/signalgate-oss-php and tagged
+#      vX.Y.Z there by scripts/php-mirror.sh; Packagist follows the mirror
+#      as signalgate/signalgate-oss;
+#   9. go-tag: the Go client's tag clients/go/vX.Y.Z, then the module
+#      proxy warm-up;
+#  10. github-release: the GitHub Release with the archives, the checksums,
+#      compose.yml and the collector asset with its sha384.
+#
+# A pre-release (vX.Y.Z-rc.N) is a pre-release everywhere: npm's dist-tag
+# next, an image tag of its own, a pre-release version on PyPI, Maven
+# Central and nuget.org (each orders it below the final release), a tag
+# Packagist reads as one, and a GitHub pre-release.
+#
+# Every publish job runs in the environment `release` (v* tags only, a
+# reviewer required) and starts with make publish-guard, which fails while
+# the packages keep their publish guards. Only these jobs read a secret or
+# may request an OIDC token, and none of them installs a dependency or runs
+# a package's build or lifecycle scripts: the packages are built in the
+# binaries job, which holds no credential, and handed on as artifacts.
+#
+# Every Go setup restores no cache (cache: false), so no Go cache that a
+# main-branch run wrote reaches a release build or a publish credential.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: The release gate
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make release-check TAG="$TAG"
+      - id: version
+        name: The release version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      # The Java client's release floor, which its jar targets, builds it.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.404"
+      - name: The previous minor's collector, as pinned
+        run: |
+          pin="$(make -s previous-pin)"
+          if [ -n "$pin" ]; then
+            mkdir -p bin/previous
+            npm pack "@signalgate/oss-browser@${pin}" --pack-destination bin/previous --ignore-scripts
+            echo "PREVIOUS_TARBALL=bin/previous/signalgate-oss-browser-${pin}.tgz" >> "$GITHUB_ENV"
+          fi
+      - name: GoReleaser (binaries, archives, checksums; it publishes nothing)
+        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6.3.0
+        with:
+          distribution: goreleaser
+          version: v2.8.2
+          args: release --clean
+        env:
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+      - name: The linux/amd64 binary embeds the collector and reports the tag's version
+        env:
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          got="$(bin/goreleaser/signalgate_linux_amd64_v1/signalgate version --require-collector)"
+          test "$got" = "$VERSION" || { echo "the binary reports $got, the tag $VERSION"; exit 1; }
+      - name: The npm tarballs, the Python dists, the Java client's Maven files and the .NET package, built here where no publish credential is
+        env:
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          python -m pip install --upgrade pip build
+          make release-packages PYTHON=python
+          tar -xzOf "bin/packages/npm/signalgate-oss-browser-${VERSION}.tgz" package/dist/index.iife.js | cmp - "bin/release/collector-${VERSION}.js"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: |
+            bin/goreleaser/*.tar.gz
+            bin/goreleaser/*.zip
+            bin/goreleaser/*_checksums.txt
+            bin/release/collector-*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-packages
+          path: bin/packages/npm/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-dists
+          path: bin/packages/python/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: maven-files
+          path: bin/packages/maven/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nuget-packages
+          path: bin/packages/nuget/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    needs:
+      - parity
+      - binaries
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      - name: The previous minor's collector in the slot, as pinned
+        env:
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          pin="$(make -s previous-pin)"
+          tarball=""
+          if [ -n "$pin" ]; then
+            mkdir -p bin/previous
+            npm pack "@signalgate/oss-browser@${pin}" --pack-destination bin/previous --ignore-scripts
+            tarball="bin/previous/signalgate-oss-browser-${pin}.tgz"
+          fi
+          make fill-previous VERSION="$VERSION" PREVIOUS_TARBALL="$tarball"
+      - name: The image tags (X.Y.Z; X.Y and latest for a final release)
+        id: tags
+        env:
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          image=ghcr.io/signalgate/signalgate
+          case "$VERSION" in
+            *-*) tags="${image}:${VERSION}" ;;
+            *) tags="${image}:${VERSION},${image}:$(echo "$VERSION" | cut -d. -f1,2),${image}:latest" ;;
+          esac
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+      - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: build
+        name: Build and push the multi-arch image
+        uses: docker/build-push-action@471d1dc4e07e5cdedd4c2171150001c434f0b7a4 # v6.15.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.parity.outputs.version }}
+          tags: ${{ steps.tags.outputs.tags }}
+          push: true
+          sbom: true
+          provenance: mode=max
+      - uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.8.1
+      - name: Sign the image keyless
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/signalgate/signalgate@${DIGEST}"
+
+  npm:
+    needs:
+      - parity
+      - image
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: npm-packages
+          path: bin/packages/npm
+      # An exact npm release with no install scripts, outside any lockfile:
+      # zizmor's adhoc-packages finding is ignored on its line.
+      - name: npm 11.5.1, which trusted publishing needs
+        run: npm install --global --ignore-scripts npm@11.5.1 # zizmor: ignore[adhoc-packages]
+      - name: Publish @signalgate/oss-browser and @signalgate/oss-node as packed, with provenance
+        env:
+          # Set for the first publish only: npm trusted publishing (OIDC)
+          # can be configured on an existing package alone.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        # A pre-release (a version holding a '-') goes under the dist-tag
+        # next: npm refuses a pre-release without --tag, and a plain
+        # install must never take a release candidate. A final release
+        # takes npm's default, latest, as the image moves latest only for a
+        # final release; it passes no --tag, so npm still refuses to move
+        # latest back to a version below the highest one published.
+        run: |
+          if [ -n "${NPM_TOKEN}" ]; then
+            echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "${RUNNER_TEMP}/npmrc"
+            export NPM_CONFIG_USERCONFIG="${RUNNER_TEMP}/npmrc"
+          fi
+          dist_tag=""
+          case "$VERSION" in *-*) dist_tag=next ;; esac
+          npm publish "bin/packages/npm/signalgate-oss-browser-${VERSION}.tgz" --provenance --access public --ignore-scripts ${dist_tag:+--tag "$dist_tag"}
+          npm publish "bin/packages/npm/signalgate-oss-node-${VERSION}.tgz" --provenance --access public --ignore-scripts ${dist_tag:+--tag "$dist_tag"}
+
+  pypi:
+    needs:
+      - parity
+      - npm
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: python-dists
+          path: bin/packages/python
+      - name: Publish signalgate-oss through its trusted publisher, as built
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: bin/packages/python
+
+  maven:
+    needs:
+      - parity
+      - pypi
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: maven-files
+          path: bin/packages/maven
+      # The key signs with its primary key, which Central checks; the
+      # script waits up to 45 minutes for PUBLISHED, and a re-run after a
+      # publish uploads nothing.
+      - name: Sign ai.signalgate:signalgate-oss as built, upload it to Maven Central and wait until it is published
+        env:
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          MAVEN_GPG_KEY_ID: ${{ vars.MAVEN_GPG_KEY_ID }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: sh scripts/maven-central.sh "$VERSION" bin/packages/maven "${RUNNER_TEMP}/maven-central"
+
+  nuget:
+    needs:
+      - parity
+      - maven
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.404"
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: nuget-packages
+          path: bin/packages/nuget
+      - id: login
+        name: A short-lived nuget.org API key from the trusted publishing policy (OIDC)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # --skip-duplicate: a re-run after a push succeeds (nuget.org never
+      # replaces a version it holds).
+      - name: Push SignalGate.Oss as packed
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: dotnet nuget push "bin/packages/nuget/SignalGate.Oss.${VERSION}.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  php-mirror:
+    needs:
+      - parity
+      - nuget
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The whole history: the mirror's history is clients/php's own.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - id: app-token
+        name: The release app's token for the PHP mirror alone
+        uses: actions/create-github-app-token@3ff1caaa28b64c9cc276ce0a02e2ff584f3900c5 # v2.0.2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: SignalGate
+          repositories: signalgate-oss-php
+          permission-contents: write
+      - name: Push clients/php of the release commit to the mirror's main, as a fast-forward, and tag it
+        env:
+          PHP_MIRROR_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: sh scripts/php-mirror.sh https://github.com/SignalGate/signalgate-oss-php.git "$VERSION"
+
+  go-tag:
+    needs:
+      - parity
+      - php-mirror
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - id: app-token
+        name: The release app's token (the tag ruleset admits it alone for clients/go/v*)
+        uses: actions/create-github-app-token@3ff1caaa28b64c9cc276ce0a02e2ff584f3900c5 # v2.0.2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Push the Go client's tag on the release commit
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: gh api "repos/${REPO}/git/refs" -f "ref=refs/tags/clients/go/v${VERSION}" -f "sha=${SHA}"
+      - name: Warm the Go module proxy
+        env:
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          cd "${RUNNER_TEMP}"
+          GOPROXY=https://proxy.golang.org go list -m "github.com/SignalGate/signalgate/clients/go@v${VERSION}"
+
+  github-release:
+    needs:
+      - parity
+      - go-tag
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Publish guard
+        run: make publish-guard
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: release-files
+          path: bin/release-files
+      - name: The GitHub Release with its assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.parity.outputs.version }}
+        run: |
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes $prerelease \
+            bin/release-files/goreleaser/*.tar.gz \
+            bin/release-files/goreleaser/*.zip \
+            "bin/release-files/goreleaser/signalgate_${VERSION}_checksums.txt" \
+            compose.yml \
+            "bin/release-files/release/collector-${VERSION}.js" \
+            "bin/release-files/release/collector-${VERSION}.js.sha384"

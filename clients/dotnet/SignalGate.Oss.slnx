@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SignalGate.Oss/SignalGate.Oss.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SignalGate.Oss.Tests/SignalGate.Oss.Tests.csproj" />
+    <Project Path="tests/SignalGate.Oss.T1/SignalGate.Oss.T1.csproj" />
+    <Project Path="tests/SignalGate.Oss.Child/SignalGate.Oss.Child.csproj" />
+  </Folder>
+</Solution>

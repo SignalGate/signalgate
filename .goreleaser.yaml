@@ -1,0 +1,85 @@
+# The release binaries (GoReleaser v2): the signalgate binary for linux,
+# darwin and windows on amd64 and arm64, static (CGO_ENABLED=0), with the
+# browser collector embedded and the release version from the tag, each
+# archived with LICENSE, NOTICE and THIRD_PARTY_NOTICES, plus a checksums
+# file.
+#
+# .github/workflows/release.yml runs it on a vX.Y.Z tag, after the release
+# gate (make release-check) and before the image and the package
+# publishes, with GORELEASER_CURRENT_TAG set to that tag. GoReleaser itself
+# publishes nothing: the release workflow's last job attaches the archives
+# and the checksums to the GitHub Release, beside compose.yml and the
+# collector asset. `goreleaser check` validates this file where GoReleaser
+# is installed.
+version: 2
+
+project_name: signalgate
+
+# Outside dist/, whose name the collector's build output owns, and
+# gitignored with the rest of bin/.
+dist: bin/goreleaser
+
+git:
+  # The Go client's module tag of a release (clients/go/vX.Y.Z) sits on the
+  # same commit as the release tag; it is never the current or the previous
+  # tag of a release.
+  ignore_tags:
+    - 'clients/go/{{ index .Env "GORELEASER_CURRENT_TAG" }}'
+
+before:
+  hooks:
+    # The collector the binary embeds (npm ci && npm run build).
+    - make collector
+    # The previous minor's collector build in collector/browser/previous,
+    # checked against collector/browser/previous.lock; nothing for 0.1.x.
+    - make fill-previous VERSION={{ .Version }} PREVIOUS_TARBALL={{ index .Env "PREVIOUS_TARBALL" }}
+    # The licence check and THIRD_PARTY_NOTICES for the archives.
+    - make notices NOTICES=bin/THIRD_PARTY_NOTICES
+    # collector-X.Y.Z.js and its .sha384 in bin/release, for the GitHub
+    # Release.
+    - make release-asset VERSION={{ .Version }}
+
+builds:
+  - id: signalgate
+    main: ./cmd/signalgate
+    binary: signalgate
+    env:
+      - CGO_ENABLED=0
+      - GOTOOLCHAIN=local
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: signalgate
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "signalgate_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - NOTICE
+      - src: bin/THIRD_PARTY_NOTICES
+        strip_parent: true
+
+checksum:
+  name_template: "signalgate_{{ .Version }}_checksums.txt"
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+release:
+  disable: true

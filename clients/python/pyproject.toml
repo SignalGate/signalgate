@@ -1,0 +1,99 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "signalgate-oss"
+version = "0.0.0"  # set by make set-version
+description = "Python client for a SignalGate Open Source server: a thin HTTP client for POST /v1/check and POST /v1/log"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "SignalGate" }]
+keywords = ["signalgate", "signalgate-oss", "fraud-detection", "bot-detection", "client"]
+classifiers = [
+    # Publish guard: nothing is uploaded before the first release, so package
+    # indexes must refuse an upload (PyPI rejects every "Private ::" classifier).
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Security",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "requests>=2.28",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    # The linters and the stubs mypy reads are pinned exactly: a newer ruff,
+    # mypy or types-requests changes what `make ci-clients-python-lint`
+    # reports (ruff 0.16 began formatting the Python blocks of README.md, and
+    # later stubs type calls an older stub left untyped), so CI runs the
+    # versions a contributor does.
+    "ruff==0.15.11",
+    "mypy==1.20.2",
+    "types-requests==2.33.0.20260408",
+    "build>=1.2",
+]
+
+[project.urls]
+Homepage   = "https://github.com/SignalGate/signalgate/tree/main/clients/python"
+Repository = "https://github.com/SignalGate/signalgate"
+Issues     = "https://github.com/SignalGate/signalgate/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["signalgate_oss"]
+
+# PEP 561: ship inline type information to consumers' type checkers.
+[tool.hatch.build.targets.wheel.force-include]
+"signalgate_oss/py.typed" = "signalgate_oss/py.typed"
+
+# The tests read the shared contract fixtures of the repository in place, so
+# they are not shipped: they run from a checkout only.
+[tool.hatch.build.targets.sdist]
+include = [
+    "signalgate_oss",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+# Only tests/ is collected by default.
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+]
+# The client deliberately shadows a builtin name in its error taxonomy (TimeoutError).
+ignore = ["A003"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["signalgate_oss"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false

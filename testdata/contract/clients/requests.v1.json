@@ -1,0 +1,417 @@
+{
+  "contract": "client-request",
+  "version": 1,
+  "description": "The body every client sends for an event: each case pairs a client's input event with the exact JSON body of POST /v1/check and of POST /v1/log (both calls send the same body), plus the request headers every call carries. The server's tests post each wire body to a real data-plane handler (200 on /v1/check, 202 on /v1/log, the answer checked against docs/api/openapi.yaml) and every client's tests feed each event to check() and to log() and compare the body their stub receives.",
+  "directives": "event is the client's input in the shared field names: user_id, ip and method are required; timestamp, envelope and custom are optional. A member that is absent or null is not set (Python None, Node undefined or null, Go's zero value). wire is the body the client sends, compared as JSON: members in any order, strings exactly, numbers as the same IEEE double (an integer as the language's own type writes it). \"$now\" is a time the test chooses, written as UTC RFC 3339 with exactly three fractional digits and Z (2026-01-02T03:04:05.678Z) and resolved once per case: in an event it is an explicit timestamp, and the wire carries the same string. \"$client_now\" appears only in wire: the client fills the timestamp with its own clock at check() or at log() enqueue, in that same form, within 5 seconds of the call. stored_ip, when given, is the ip the server stores, mines and matches (the canonical form); otherwise it is the wire ip. headers are sent on every attempt: \"$api_key\" is the client's API key, \"$lang\" its language (go, node or python), \"$version\" its version constant, \"$request_id\" a fresh value of 1 to 64 characters of [A-Za-z0-9._-] on every attempt (the server echoes it in its answer); Content-Type is compared as a media type, so a charset parameter is allowed, and User-Agent by its first product, so a comment such as (go/1.22.5; linux) may follow it. forbidden_headers are never sent. paths are appended to the client's base_url. \"$fill:<length>:<prefix>:<char>\", as an envelope of event or wire, is prefix followed by char repeated, length characters in all (\"$fill:49152:sgo1.:A\" is sgo1. and 49,147 A's). A client sends an envelope as given unless its string content, as the client's own JSON encoder writes it (escapes included, quotes excluded, in UTF-8 bytes), is longer than 49,152 bytes, the server's bound: it then sends the fixed oversized envelope \"$fill:49153:sgo1.:A\" in its place: the server answers it ENVELOPE_TOO_LARGE, a verdict on /v1/check and a stored event on /v1/log, and the body stays under the server's 64 KiB cap. The client warns once. A client's stub answers a body over 64 KiB with the server's 413 PAYLOAD_TOO_LARGE. stored_envelope_error, when given, is the raw envelope_error the server stores for the case (on /v1/check it answers the code's public form).",
+  "paths": {
+    "check": "/v1/check",
+    "log": "/v1/log"
+  },
+  "headers": {
+    "Authorization": "Bearer $api_key",
+    "Content-Type": "application/json",
+    "User-Agent": "signalgate-oss-$lang/$version",
+    "X-Request-Id": "$request_id"
+  },
+  "forbidden_headers": [
+    "Idempotency-Key"
+  ],
+  "cases": [
+    {
+      "name": "envelope and custom omitted, explicit timestamp",
+      "description": "Only the required members and an explicit timestamp: the client sends the timestamp as given and no envelope or custom member.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "a missing timestamp is the client's now",
+      "description": "No timestamp: the client fills it at check() or at log() enqueue (a log retry resends the same value).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$client_now"
+      }
+    },
+    {
+      "name": "a null timestamp is the client's now",
+      "description": "A null timestamp is the same as a missing one.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": null
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$client_now"
+      }
+    },
+    {
+      "name": "a null envelope is omitted",
+      "description": "The collector could not run: a null envelope is left out of the body (the server answers ENVELOPE_MISSING).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": null
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "an empty envelope is omitted",
+      "description": "An empty envelope string is left out of the body.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": ""
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "an sgo1 envelope is sent verbatim",
+      "description": "The envelope is the opaque sgo1 string from the browser, never parsed or changed by the client (here the golden vector \"gzip body, empty fp\" of testdata/contract/envelope/vectors.v1.json).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "sgo1.HLLAJpoGOtzTIwMWVzr7v0YOrfwCaEQgWQ_yCl85hSjDJ7V_6KiIy-1CVEUbQpdmlQQtW9TwjAeicVV2iMrtT7Uv2xVmLiKdJJucWCM7uQAdXzmSENx5UpyOtaK-8AXimia6v62wkjX5savoSFE1joCGr-URiFBRPDVigU3LqUVcczEQQuCUpAaVIdHtn3ZQKsbC8cyDn6udkhfFf906x6VvoW7d5_tYSrOdGaTuwOyYUwuyYFbAZjuu1hGWVoIJr9YPoQiJnr02sWFA9YSyaawqT-SEsemf6KVCM2E2Z73MpNOpGDtSncK9U0MAhq5B3X4utyCJpgMAjGjYlhO1VMKXBzIBX2Fc2KaI5k_YeflaaT58D0KwAx7CiG-oMGTgZ_IThr4Q6Aute5VD1iHv64SwcBjjEmbhUZ9_mPWr3ctronZf7TBZARWWnfOo83uz8prIY7P_2hrl0yRSJ_hFreS0s5onVBEUWorb04mIO2u87wytYwz_iDOkEBZBO1OvCN25RztRWdnjKyAwNIPyUPjG"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "sgo1.HLLAJpoGOtzTIwMWVzr7v0YOrfwCaEQgWQ_yCl85hSjDJ7V_6KiIy-1CVEUbQpdmlQQtW9TwjAeicVV2iMrtT7Uv2xVmLiKdJJucWCM7uQAdXzmSENx5UpyOtaK-8AXimia6v62wkjX5savoSFE1joCGr-URiFBRPDVigU3LqUVcczEQQuCUpAaVIdHtn3ZQKsbC8cyDn6udkhfFf906x6VvoW7d5_tYSrOdGaTuwOyYUwuyYFbAZjuu1hGWVoIJr9YPoQiJnr02sWFA9YSyaawqT-SEsemf6KVCM2E2Z73MpNOpGDtSncK9U0MAhq5B3X4utyCJpgMAjGjYlhO1VMKXBzIBX2Fc2KaI5k_YeflaaT58D0KwAx7CiG-oMGTgZ_IThr4Q6Aute5VD1iHv64SwcBjjEmbhUZ9_mPWr3ctronZf7TBZARWWnfOo83uz8prIY7P_2hrl0yRSJ_hFreS0s5onVBEUWorb04mIO2u87wytYwz_iDOkEBZBO1OvCN25RztRWdnjKyAwNIPyUPjG"
+      }
+    },
+    {
+      "name": "a null custom is omitted",
+      "description": "A null custom is the same as a missing one.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": null
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "an empty custom is sent as {}",
+      "description": "An empty custom object is sent, not dropped.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {}
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {}
+      }
+    },
+    {
+      "name": "a nested custom is sent verbatim",
+      "description": "custom is any JSON object of at most 16 keys and 1 KiB: nested objects, arrays, booleans, null and non-ASCII text arrive as given.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {
+          "plan": {
+            "tier": "pro",
+            "seats": 3,
+            "trial": false,
+            "addons": [
+              "sso",
+              "audit"
+            ]
+          },
+          "tags": [
+            "beta",
+            "eu"
+          ],
+          "ratio": 0.5,
+          "referrer": null,
+          "note": "ünïcode ✓"
+        }
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {
+          "plan": {
+            "tier": "pro",
+            "seats": 3,
+            "trial": false,
+            "addons": [
+              "sso",
+              "audit"
+            ]
+          },
+          "tags": [
+            "beta",
+            "eu"
+          ],
+          "ratio": 0.5,
+          "referrer": null,
+          "note": "ünïcode ✓"
+        }
+      }
+    },
+    {
+      "name": "fractions in custom are sent as the same double",
+      "description": "A fraction or an exponent in custom arrives as the same double: a client writes each float in a form that reads back as it, and a number of any magnitude stays a JSON number (1e21 and 1e-7 in any exponent form).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {
+          "ratio": 0.1,
+          "third": 0.3333333333333333,
+          "tiny": 1e-7,
+          "huge": 1e21,
+          "negative": -2.5
+        }
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "custom": {
+          "ratio": 0.1,
+          "third": 0.3333333333333333,
+          "tiny": 1e-7,
+          "huge": 1e21,
+          "negative": -2.5
+        }
+      }
+    },
+    {
+      "name": "user_id and method of 128 characters",
+      "description": "128 characters is the longest user_id and method the server takes; the client sends them unchanged.",
+      "event": {
+        "user_id": "u_012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345",
+        "ip": "198.51.100.7",
+        "method": "step_abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabc",
+        "timestamp": "$now"
+      },
+      "wire": {
+        "user_id": "u_012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345",
+        "ip": "198.51.100.7",
+        "method": "step_abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabc",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "a user_id of 128 non-ASCII characters",
+      "description": "The bound counts characters, not bytes: 128 two-byte characters are accepted.",
+      "event": {
+        "user_id": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "wire": {
+        "user_id": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now"
+      }
+    },
+    {
+      "name": "an IPv4-mapped IPv6 address is sent as given",
+      "description": "The client never rewrites ip; the server unmaps it and stores, mines and matches the IPv4 address.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "::ffff:192.0.2.4",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "::ffff:192.0.2.4",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "stored_ip": "192.0.2.4"
+    },
+    {
+      "name": "an upper-case IPv6 address is sent as given",
+      "description": "The client never rewrites ip; the server stores the canonical lower-case, compressed form.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "2001:DB8::1",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "2001:DB8::1",
+        "method": "signup",
+        "timestamp": "$now"
+      },
+      "stored_ip": "2001:db8::1"
+    },
+    {
+      "name": "an envelope of exactly 48 KiB is sent as is",
+      "description": "49,152 bytes is the longest envelope the server reads: it is sent unchanged (this one is no sealed envelope, so the server cannot find its key).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49152:sgo1.:A"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49152:sgo1.:A"
+      },
+      "stored_envelope_error": "ENVELOPE_KEY_UNKNOWN"
+    },
+    {
+      "name": "an envelope one byte over 48 KiB is replaced",
+      "description": "49,153 bytes is over the server's bound: the client sends the fixed oversized envelope instead, which the server answers ENVELOPE_TOO_LARGE as it would the original.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49153:sgo1.:B"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49153:sgo1.:A"
+      },
+      "stored_envelope_error": "ENVELOPE_TOO_LARGE"
+    },
+    {
+      "name": "an envelope of 70,000 bytes is replaced",
+      "description": "Sent as given, the body would pass the server's 64 KiB cap and be refused with a 413 (the event would escape its verdict and its cohort): the client sends the fixed oversized envelope instead.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:70000:sgo1.:B"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49153:sgo1.:A"
+      },
+      "stored_envelope_error": "ENVELOPE_TOO_LARGE"
+    },
+    {
+      "name": "an envelope of 50,000 NUL characters is replaced",
+      "description": "The bound is on the encoded form: each NUL is written \\u0000, so the 50,000 characters take 300,000 bytes in the body, and the client sends the fixed oversized envelope instead.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:50000::\u0000"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49153:sgo1.:A"
+      },
+      "stored_envelope_error": "ENVELOPE_TOO_LARGE"
+    },
+    {
+      "name": "an envelope of 48 KiB of two-byte characters is sent as is",
+      "description": "The bound counts UTF-8 bytes, not characters: 24,576 two-byte characters are 49,152 bytes, sent unchanged (the server answers that they are no sgo1 envelope).",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:24576::é"
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:24576::é"
+      },
+      "stored_envelope_error": "ENVELOPE_FORMAT_UNSUPPORTED"
+    },
+    {
+      "name": "an envelope over 48 KiB once its quotes are escaped is replaced",
+      "description": "24,577 quotes are 49,154 bytes once each is written \\\": over the bound as the encoder writes them, so the client sends the fixed oversized envelope instead.",
+      "event": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:24577::\""
+      },
+      "wire": {
+        "user_id": "u_fixture",
+        "ip": "198.51.100.7",
+        "method": "signup",
+        "timestamp": "$now",
+        "envelope": "$fill:49153:sgo1.:A"
+      },
+      "stored_envelope_error": "ENVELOPE_TOO_LARGE"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "contract": "dataplane-error",
+  "version": 1,
+  "table": "integration errors",
+  "row": "a cid that is not the tenant's collector_id; no envelope at all",
+  "description": "An envelope sealed with another tenant's collector config gives ENVELOPE_TENANT_MISMATCH; a request without an envelope (the collector did not run) gives ENVELOPE_MISSING. Both are verdicts.",
+  "cases": [
+    {
+      "name": "another tenant's collector config",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now",
+          "envelope": "$envelope:other_tenant"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_TENANT_MISMATCH",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_TENANT_MISMATCH"
+      }
+    },
+    {
+      "name": "no envelope",
+      "request": {
+        "authorization": "$api_key",
+        "path": "/v1/check",
+        "body": {
+          "user_id": "u_fixture",
+          "ip": "198.51.100.7",
+          "method": "signup",
+          "timestamp": "$now"
+        }
+      },
+      "response": {
+        "status": 200,
+        "raw": "ENVELOPE_MISSING",
+        "action": "$invalid_envelope_action",
+        "envelope_error": "ENVELOPE_MISSING"
+      }
+    }
+  ],
+  "example": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "data": {
+        "check_id": "019a7c2e-5b1f-7d3a-9c4e-2f6b8a1d3e57",
+        "action": "dry_run_block",
+        "processing_time_us": 1840,
+        "envelope_error": "ENVELOPE_TENANT_MISMATCH"
+      }
+    }
+  }
+}
