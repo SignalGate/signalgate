@@ -170,5 +170,27 @@
         <signalgate.test.reports>${project.build.directory}/t1-reports</signalgate.test.reports>
       </properties>
     </profile>
+    <!-- JDK 17's javadoc reports the fields of a serializable record as
+         having no comment even when the record's @param tags document them
+         (Detail); later JDKs do not. On JDK 17 alone the missing-comment
+         check is off; every other check and failOnWarnings stay, and the
+         later JDKs of the CI matrix still check for missing comments. -->
+    <profile>
+      <id>jdk17-javadoc</id>
+      <activation>
+        <jdk>[17,18)</jdk>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <configuration>
+              <doclint>all,-missing</doclint>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 </project>
