@@ -54,10 +54,6 @@ Or let your coding agent wire it:
 `npx skills add SignalGate/signalgate --skill signalgate-integrate`, then
 ask it to protect your signup step.
 
-> [!NOTE]
-> **Before the first release** the download, the image and the packages do
-> not exist yet: [run it from a checkout](docs/self-hosting.md#from-a-checkout).
-
 ## Where it fits
 
 Automated abuse is fought in three layers, best built in this order:
