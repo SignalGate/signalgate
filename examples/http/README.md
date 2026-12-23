@@ -3,9 +3,9 @@
 Any backend can call the data plane directly: two JSON `POST`s with the
 tenant's API key as a bearer token, and the browser's envelope passed
 through unparsed. The `signalgate` binary seals a test envelope the way
-the browser collector does. Until the first release, `make build` in a
-checkout gives `bin/signalgate`, and the commands below run it from the
-checkout's root; with a release archive, run its `signalgate` instead.
+the browser collector does. In a checkout, `make build` gives
+`bin/signalgate`, and the commands below run it from the checkout's root;
+with a release archive, run its `signalgate` instead.
 
 ```sh
 export SIGNALGATE_OSS_URL=http://localhost:8080

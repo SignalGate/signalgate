@@ -26,9 +26,9 @@ go get github.com/SignalGate/signalgate/clients/go
 
 The module needs Go 1.22 or later and has no third-party dependencies. It
 declares package `signalgate`. Its version is the SignalGate Open Source
-release version (`signalgate.Version`); until the first release it is `0.0.0`,
-so use it from a checkout of this repository (a `replace` directive pointing
-at `clients/go`).
+release version (`signalgate.Version`). To use a change that no release
+holds yet, point a `replace` directive at `clients/go` in a checkout of this
+repository.
 
 ## Quickstart
 

@@ -1,4 +1,4 @@
-# The client from this checkout (until signalgate-oss is on PyPI) and Flask.
+# The client from this checkout (the example runs against it) and Flask.
 # pip resolves the path from the directory it runs in: install from here.
 ../../clients/python
 flask>=3

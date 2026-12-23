@@ -11,14 +11,17 @@ The distribution is `signalgate-oss` and the import name is
 `signalgate_oss`. It needs Python 3.10 or later, and its one runtime
 dependency is `requests`.
 
-- After the first release: `pip install signalgate-oss`.
-- Before it, from a checkout of the repository, into the app's virtual
-  environment: `pip install /path/to/signalgate/clients/python`.
+Install it from PyPI, into the app's virtual environment:
+`pip install signalgate-oss`.
 
 Declare it in the app's manifest, pinned to the server's release:
 `signalgate-oss==X.Y.Z` in `requirements.txt`, or in the `dependencies` of
-`pyproject.toml`. Before the first release the name is on no package index:
-never add the bare name. Add the checkout as a direct reference
+`pyproject.toml`.
+
+Only if the user wants a change that no release holds yet, install it
+from a checkout of the repository instead
+(`pip install /path/to/signalgate/clients/python`), declare the checkout as
+a direct reference
 (`signalgate-oss @ file:///path/to/signalgate/clients/python`) and tell the
 user.
 

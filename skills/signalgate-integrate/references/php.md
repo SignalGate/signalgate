@@ -11,22 +11,22 @@ The Composer package is `signalgate/signalgate-oss` and the namespace is
 `SignalGate\Oss`. It needs PHP 8.1 or later with `ext-curl` and `ext-json`,
 and no other dependency.
 
-- After the first release: `composer require signalgate/signalgate-oss`,
-  from Packagist.
-- Before it, the package is on no registry: add a checkout's `clients/php`
-  as a path repository of the app's `composer.json`, then run
-  `composer update signalgate/signalgate-oss`.
+Install it from Packagist: `composer require signalgate/signalgate-oss`.
 
-  ```json
-  {
-      "repositories": [
-          {"type": "path", "url": "../signalgate/clients/php", "options": {"symlink": false}}
-      ],
-      "require": {
-          "signalgate/signalgate-oss": "@dev"
-      }
-  }
-  ```
+Only if the user wants a change that no release holds yet, add a
+checkout's `clients/php` as a path repository of the app's `composer.json`
+instead, then run `composer update signalgate/signalgate-oss`:
+
+```json
+{
+    "repositories": [
+        {"type": "path", "url": "../signalgate/clients/php", "options": {"symlink": false}}
+    ],
+    "require": {
+        "signalgate/signalgate-oss": "@dev"
+    }
+}
+```
 
 ## The gate
 

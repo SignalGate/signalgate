@@ -11,21 +11,20 @@ The Maven coordinates are `ai.signalgate:signalgate-oss` and the
 package is `ai.signalgate.oss`. It needs Java 17 or later and has no
 runtime dependency.
 
-- After the first release: depend on `ai.signalgate:signalgate-oss` from
-  Maven Central, pinned to the server's release (`X.Y.Z` in the
-  `<version>` of a Maven `<dependency>`, or
-  `implementation("ai.signalgate:signalgate-oss:X.Y.Z")` in Gradle).
-- Before it, the package is on no registry. Build it in a checkout of the
-  repository, into the local Maven repository:
+Depend on `ai.signalgate:signalgate-oss` from Maven Central, pinned to the
+server's release (`X.Y.Z` in the `<version>` of a Maven `<dependency>`, or
+`implementation("ai.signalgate:signalgate-oss:X.Y.Z")` in Gradle).
 
-  ```sh
-  cd clients/java
-  mvn -B -s maven-settings.xml install
-  ```
+Only if the user wants a change that no release holds yet, build it
+in a checkout of the repository instead, into the local Maven repository:
 
-  Then depend on it at the version in `clients/java/pom.xml` (`0.0.0`), or
-  put the jar that `mvn -B -s maven-settings.xml package` writes on the
-  classpath.
+```sh
+cd clients/java
+mvn -B -s maven-settings.xml install
+```
+
+Then depend on it at the version in `clients/java/pom.xml`, or put the jar
+that `mvn -B -s maven-settings.xml package` writes on the classpath.
 
 ## The gate
 

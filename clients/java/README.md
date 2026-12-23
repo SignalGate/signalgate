@@ -39,14 +39,13 @@ It needs Java 17 or later and has no runtime dependency: HTTP is the JDK's
 `java.net.http`, logging is `java.lang.System.Logger`, and the JSON is the
 client's own. The jar names the automatic module `ai.signalgate.oss`.
 
-Until the first release the version is `0.0.0` and the package is on no
-registry: build it from a checkout of this repository, either into your
-local Maven repository (`cd clients/java && mvn -B -s maven-settings.xml
-install`, then depend on version `0.0.0`) or as a jar
-(`mvn -B -s maven-settings.xml package` writes
-`target/signalgate-oss-0.0.0.jar`) on your classpath. `maven-settings.xml` is
-an empty settings file, so a settings file of your own (mirrors, profiles,
-servers) never applies to this build.
+To use a change that no release holds yet, build it from a checkout of
+this repository instead, either into your local Maven repository
+(`cd clients/java && mvn -B -s maven-settings.xml install`, then depend on
+the version in its `pom.xml`) or as a jar (`mvn -B -s maven-settings.xml
+package` writes `target/signalgate-oss-<version>.jar`) on your classpath.
+`maven-settings.xml` is an empty settings file, so a settings file of your
+own (mirrors, profiles, servers) never applies to this build.
 
 ## Quickstart
 

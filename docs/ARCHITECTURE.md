@@ -1233,7 +1233,7 @@ RunMetrics (`internal/core/runmetrics`, its keys pinned by `internal/core/runmet
 
   `serve` and `worker` read the row with the highest `sequence` and require version 1, not dirty, with both tables present.
 - **Retention, upgrades and backups** are operator tasks, in [Retention](self-hosting.md#retention), [Upgrades](self-hosting.md#upgrades) and [Volumes and backups](self-hosting.md#volumes-and-backups). Shrinking the retention needs `CH_RETENTION_ALLOW_SHRINK=true`, because it deletes data that longer flows read. Migrations are forward-only and an older binary refuses a newer schema, so rolling back means restoring the backups taken before the upgrade, or rolling forward to a fixed release.
-- **Before the first release** the baseline files `000001` of both stores may still change in place. From v0.1.0 on, every schema change is a new migration. No test refuses an edit to a released migration file in v0.1.
+- **Since v0.1.0** the baseline files `000001` of both stores no longer change in place: every schema change is a new migration. No test refuses an edit to a released migration file in v0.1.
 
 ## 11. Glossary
 

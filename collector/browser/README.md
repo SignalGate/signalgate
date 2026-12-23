@@ -8,7 +8,7 @@ and seals them into one opaque `sgo1.` envelope. Your page sends the envelope
 to your backend with the request; your backend forwards it unparsed to the
 SignalGate server.
 
-Not published yet: build it from this directory. The
+Install it with `npm install @signalgate/oss-browser`. The
 [integration guide](../../docs/integration.md) covers the npm package and the
 script tag, SRI and upgrades, and
 [troubleshooting](../../docs/troubleshooting.md) maps the collector's errors

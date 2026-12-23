@@ -20,16 +20,23 @@ verdicts and fail-open, the browser collector and all six clients;
 
 ## Install
 
-The package is not published to a registry yet (its version is `0.0.0` until
-the first release). Install it from a checkout of this repository:
+The package is `@signalgate/oss-node`. Its version is the SignalGate Open
+Source release version (`SDK_VERSION`). Install it from npm:
+
+```bash
+npm install @signalgate/oss-node
+```
+
+It needs Node.js 20 or later, ships ESM and CommonJS builds with their types,
+and has no runtime dependencies.
+
+To use a change that no release holds yet, install it from a checkout of
+this repository instead:
 
 ```bash
 cd clients/node && npm ci && npm run build
 npm install --install-links /path/to/signalgate/clients/node   # from your application
 ```
-
-It needs Node.js 20 or later, ships ESM and CommonJS builds with their types,
-and has no runtime dependencies.
 
 ## Quickstart
 

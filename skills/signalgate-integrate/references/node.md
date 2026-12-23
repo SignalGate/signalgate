@@ -10,16 +10,17 @@ the client's
 The package is `@signalgate/oss-node`. It needs Node.js 20 or later, ships
 ESM and CommonJS builds with their types, and has no runtime dependency.
 
-- After the first release: `npm install @signalgate/oss-node`.
-- Before it, in a checkout of the repository,
-  `cd clients/node && npm ci && npm run build`, then from the app,
-  `npm install --install-links /path/to/signalgate/clients/node`.
+Install it from npm, pinned to the server's release:
+`npm install --save-exact @signalgate/oss-node@X.Y.Z`. `package.json` then
+holds the server's exact version, with no `^` or `~`. If you may not run the
+install, write that entry and ask the user to run it.
 
-`package.json` then holds, before the release,
-`"@signalgate/oss-node": "file:<path to the checkout>/clients/node"` (what
-the install-links command writes), and after it the server's exact version,
-with no `^` or `~`. If you may not run the install, write that entry and ask
-the user to run it.
+Only if the user wants a change that no release holds yet, in a
+checkout of the repository, `cd clients/node && npm ci && npm run build`,
+then from the app,
+`npm install --install-links /path/to/signalgate/clients/node` instead.
+`package.json` then holds
+`"@signalgate/oss-node": "file:<path to the checkout>/clients/node"`.
 
 ## The gate
 

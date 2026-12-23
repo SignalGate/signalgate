@@ -35,9 +35,9 @@ PHP's own. Packagist reads the package from
 [SignalGate/signalgate-oss-php](https://github.com/SignalGate/signalgate-oss-php),
 a mirror of this directory that each release updates and tags.
 
-Until the first release the version is `0.0.0` and the package is on no
-registry: install it from a checkout of this repository, as a path
-repository of your project's `composer.json`:
+To use a change that no release holds yet, install it from a checkout of
+this repository instead, as a path repository of your project's
+`composer.json`:
 
 ```json
 {

@@ -86,7 +86,7 @@ signalgate admin collector-config --tenant default                 # the collect
 
 ## Step 1: find the stack
 
-| Marker files | Language | Client | Install, after the first release | Needs |
+| Marker files | Language | Client | Install | Needs |
 |---|---|---|---|---|
 | `pyproject.toml`, `requirements.txt`, `manage.py` | Python | `signalgate-oss`, import `signalgate_oss` | `pip install signalgate-oss` | Python 3.10 or later |
 | `package.json` of a server | Node.js | `@signalgate/oss-node` | `npm install @signalgate/oss-node` | Node.js 20 or later |
@@ -96,8 +96,9 @@ signalgate admin collector-config --tenant default                 # the collect
 | `*.csproj`, `*.sln` | .NET | `SignalGate.Oss` | `dotnet add package SignalGate.Oss` | .NET 10 |
 | anything else | any | the two HTTP calls | none | |
 
-Until the first release no package is on a registry: each reference of
-Step 4 says how to install its client from a checkout of the repository.
+Install the client from its registry. Each reference of Step 4 also says
+how to install it from a checkout of the repository: do that only if the
+user wants a change that no release holds yet.
 
 Also find the web framework, how it derives the client IP behind a proxy
 (its trusted-proxy setting), how the app reads its configuration, how its
@@ -275,10 +276,10 @@ global `SignalGateOSS`:
 - `/v1/collector.js` is an unversioned alias for development: never pin it
   with SRI.
 
-**Bundled from npm**, for a front end with a bundler. After the first
-release, `npm install @signalgate/oss-browser`. Before it, build the package
-in a checkout of the repository (`npm ci && npm run build` in
-`collector/browser`) and run
+**Bundled from npm**, for a front end with a bundler:
+`npm install @signalgate/oss-browser`. Only if the user wants a change that
+no release holds yet, build the package in a checkout of the repository
+instead (`npm ci && npm run build` in `collector/browser`) and run
 `npm install --install-links /path/to/signalgate/collector/browser`.
 
 ```js

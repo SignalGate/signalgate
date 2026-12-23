@@ -64,7 +64,8 @@ holds a complete example, which its suite runs
    In these examples every new account confirms a phone number with a
    code, so `otp_verified` is the success event of the signup too.
 
-4. Until the first release, install the client from this checkout:
+4. Install the client. Each example takes it from this checkout, so that
+   it runs against the code beside it:
    - Go: nothing to do (`go.mod` replaces the module with `../../clients/go`);
    - Node: `cd clients/node && npm ci && npm run build`, then
      `npm install` in `examples/node`;

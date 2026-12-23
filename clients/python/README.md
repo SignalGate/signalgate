@@ -22,15 +22,17 @@ verdicts and fail-open, the browser collector and all six clients;
 
 The distribution is `signalgate-oss` and the import name is `signalgate_oss`.
 Its version is the SignalGate Open Source release version
-(`signalgate_oss.SDK_VERSION`); until the first release it is `0.0.0` and the
-package is not on a package index, so install it from a checkout of this
-repository, into a virtual environment of its own:
+(`signalgate_oss.SDK_VERSION`). Install it from PyPI, into a virtual
+environment of its own:
 
 ```bash
-pip install /path/to/signalgate/clients/python
+pip install signalgate-oss
 ```
 
 It needs Python 3.10 or later. Its only runtime dependency is `requests`.
+
+To use a change that no release holds yet, install it from a checkout of
+this repository instead: `pip install /path/to/signalgate/clients/python`.
 
 ## Quickstart
 

@@ -12,10 +12,14 @@ type-checked in this repository (`make check-examples`), not built.
 
 ## Install
 
-Until the first release, build both packages from a checkout of this
-repository and install copies of them from their directories
-(`--install-links`: Next.js's bundler does not resolve a package linked
-from outside the app):
+```sh
+npm install @signalgate/oss-browser @signalgate/oss-node
+```
+
+To use a change that no release holds yet, build both packages from a
+checkout of this repository and install copies of them from their
+directories instead (`--install-links`: Next.js's bundler does not resolve a
+package linked from outside the app):
 
 ```sh
 (cd collector/browser && npm ci && npm run build)

@@ -11,14 +11,16 @@ The module is `github.com/SignalGate/signalgate/clients/go` and declares
 package `signalgate`. It needs Go 1.22 or later and has no third-party
 dependency.
 
-- After the first release: `go get github.com/SignalGate/signalgate/clients/go`.
-- Before it, use a checkout of the repository, in the app's `go.mod`:
+Install it with `go get github.com/SignalGate/signalgate/clients/go`.
 
-  ```
-  require github.com/SignalGate/signalgate/clients/go v0.0.0
+Only if the user wants a change that no release holds yet, use a
+checkout of the repository instead, in the app's `go.mod`:
 
-  replace github.com/SignalGate/signalgate/clients/go => ../signalgate/clients/go
-  ```
+```
+require github.com/SignalGate/signalgate/clients/go v0.0.0
+
+replace github.com/SignalGate/signalgate/clients/go => ../signalgate/clients/go
+```
 
 ## The gate
 

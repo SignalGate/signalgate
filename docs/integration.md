@@ -382,8 +382,9 @@ There are two ways to load it.
 
 ### Bundled from npm
 
-After the first release, install it with `npm install @signalgate/oss-browser`.
-Before it, build it in a checkout and install it from there:
+Install it with `npm install @signalgate/oss-browser`. To use a change that
+no release holds yet, build it in a checkout and install it from there
+instead:
 
 ```sh
 (cd /path/to/signalgate/collector/browser && npm ci && npm run build)
@@ -509,12 +510,12 @@ with.
 | Package | `signalgate-oss` (import `signalgate_oss`) | `@signalgate/oss-node` | module `github.com/SignalGate/signalgate/clients/go`, package `signalgate` | Maven `ai.signalgate:signalgate-oss`, package `ai.signalgate.oss` | Composer `signalgate/signalgate-oss`, namespace `SignalGate\Oss` | NuGet `SignalGate.Oss`, namespace `SignalGate.Oss` |
 | Runtime | Python 3.10 or later | Node.js 20 or later | Go 1.22 or later | Java 17 or later | PHP 8.1 or later | .NET 10 |
 | Runtime dependencies | `requests` 2.28 or later | none | none | none | `ext-curl` and `ext-json` only | none |
-| Install, after the first release | `pip install signalgate-oss` | `npm install @signalgate/oss-node` | `go get github.com/SignalGate/signalgate/clients/go` | Maven Central: `ai.signalgate:signalgate-oss:0.1.0` (Maven, Gradle) | `composer require signalgate/signalgate-oss` | `dotnet add package SignalGate.Oss` |
+| Install | `pip install signalgate-oss` | `npm install @signalgate/oss-node` | `go get github.com/SignalGate/signalgate/clients/go` | Maven Central: `ai.signalgate:signalgate-oss:0.1.0` (Maven, Gradle) | `composer require signalgate/signalgate-oss` | `dotnet add package SignalGate.Oss` |
 | Reference | [README](../clients/python/README.md) | [README](../clients/node/README.md) | [README](../clients/go/README.md) | [README](../clients/java/README.md) | [README](../clients/php/README.md) | [README](../clients/dotnet/README.md) |
 
-Until the first release every package carries version `0.0.0` and none is
-on a registry: each client README's Install says how to install the client
-from a checkout.
+Every package carries the release's version. To use a change that no
+release holds yet, each client README's Install says how to install the
+client from a checkout.
 
 ### The surface
 
@@ -706,9 +707,9 @@ partition.
 `signalgate seal` prints an envelope sealed with a collector config, as the
 collector would. `signalgate send` seals one and posts it to `/v1/check`
 (or `/v1/log` with `--log`) the way your backend would, then prints the
-verdict. Until the first release, `make build` in a checkout gives
-`bin/signalgate`, and these commands run it from the checkout's root; with
-a release archive, run its `signalgate` instead:
+verdict. In a checkout, `make build` gives `bin/signalgate`, and these
+commands run it from the checkout's root; with a release archive, run its
+`signalgate` instead:
 
 ```sh
 bin/signalgate send --url "$SIGNALGATE_OSS_URL" --api-key-file key.txt --config sgc1_... --method signup

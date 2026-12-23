@@ -227,9 +227,7 @@ repository. From a checkout, `make notices` writes it to
 `compose.yml` runs `ghcr.io/signalgate/signalgate:0.1.0` (linux/amd64 and
 linux/arm64) and has no `build:` step. Each release image is tagged
 `X.Y.Z`; a final release also moves `X.Y` and `latest`, and a pre-release
-such as `0.2.0-rc.1` gets its own tag only. Until v0.1.0 is published, that
-image does not exist yet: build one from a checkout as below and set
-`SG_IMAGE`.
+such as `0.2.0-rc.1` gets its own tag only.
 
 The release workflow signs each release image keyless with cosign and
 attaches an SBOM and build provenance. To check the signature before you
@@ -276,8 +274,7 @@ docker compose run --rm --entrypoint /usr/local/bin/signalgate cli version --req
 
 ## From a checkout
 
-**Before the first release** the README's download, the image and the
-packages do not exist yet. Clone the repository with
+To run a change that no release holds yet, clone the repository with
 `git clone https://github.com/SignalGate/signalgate.git && cd signalgate`;
 in the checkout, `make image` builds `signalgate-local:0.1.0-dev` (it
 needs only Docker, with BuildKit, which its Dockerfile uses). Put
@@ -290,13 +287,12 @@ Go app adds `require github.com/SignalGate/signalgate/clients/go v0.0.0`
 and a `replace` of that module with `<checkout>/clients/go`, as
 [`examples/go/go.mod`](../examples/go/go.mod) does. A Java app runs
 `mvn -B -s maven-settings.xml install` in `clients/java` and depends on
-`ai.signalgate:signalgate-oss:0.0.0`. A PHP app names
+`ai.signalgate:signalgate-oss` at the version in its `pom.xml`. A PHP app names
 `<checkout>/clients/php` as a Composer `path` repository and requires
 `signalgate/signalgate-oss` at `@dev` (a checkout's version is `dev-main`,
 which the default `minimum-stability` refuses;
 [clients/php](../clients/php/README.md) has the snippet). A .NET app adds a `ProjectReference` to
 `<checkout>/clients/dotnet/src/SignalGate.Oss/SignalGate.Oss.csproj`.
-This section goes away with the first release.
 
 ## Connect your app's containers
 

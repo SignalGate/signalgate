@@ -32,8 +32,8 @@ It targets .NET 10 (`net10.0`) and has no package dependency: HTTP is the
 runtime's `SocketsHttpHandler`, the JSON writer is the client's own and the
 answers are read with `System.Text.Json`. It is not strong-named.
 
-Until the first release the version is `0.0.0` and the package is on no
-registry: reference the project from a checkout of this repository:
+To use a change that no release holds yet, reference the project from a
+checkout of this repository instead:
 
 ```xml
 <ItemGroup>

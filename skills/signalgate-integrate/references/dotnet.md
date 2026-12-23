@@ -10,16 +10,16 @@ the client's
 The package id, the assembly and the namespace are `SignalGate.Oss`. It
 targets .NET 10 and has no package dependency.
 
-- After the first release: `dotnet add package SignalGate.Oss`, from
-  nuget.org.
-- Before it, the package is on no registry: reference the project of a
-  checkout of the repository.
+Add it from nuget.org: `dotnet add package SignalGate.Oss`.
 
-  ```xml
-  <ItemGroup>
-    <ProjectReference Include="path/to/signalgate/clients/dotnet/src/SignalGate.Oss/SignalGate.Oss.csproj" />
-  </ItemGroup>
-  ```
+Only if the user wants a change that no release holds yet, reference
+the project of a checkout of the repository instead:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/signalgate/clients/dotnet/src/SignalGate.Oss/SignalGate.Oss.csproj" />
+</ItemGroup>
+```
 
 ## The gate
 
